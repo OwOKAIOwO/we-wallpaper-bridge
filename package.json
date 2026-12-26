@@ -1,0 +1,24 @@
+{
+  "name": "agy-we-wallpaper-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-only MCP bridge connecting Antigravity to Wallpaper Engine",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node src/mcp-server.mjs",
+    "build": "node scripts/build-app.mjs",
+    "install:plugin": "npm run build && node scripts/install-plugin.mjs",
+    "probe": "node scripts/probe-we.mjs",
+    "panel": "node src/control-panel.mjs",
+    "sync:companion": "node scripts/sync-companion.mjs --mode style_companion",
+    "sync:clone": "node scripts/sync-companion.mjs --mode exact_clone",
+    "test": "node --test test/bridge.test.mjs test/round2.test.mjs test/round3.test.mjs test/panel.test.mjs test/mcp-app.test.mjs test/tex.test.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "esbuild": "^0.28.2"
+  }
+}

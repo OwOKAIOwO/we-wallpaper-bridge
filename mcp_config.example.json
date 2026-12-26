@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "we": {
+      "command": "node",
+      "args": [
+        "<ABSOLUTE_PATH_TO>/agy-we-wallpaper-bridge/src/mcp-server.mjs"
+      ]
+    }
+  }
+}

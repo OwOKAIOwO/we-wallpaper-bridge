@@ -1,0 +1,8 @@
+state/
+node_modules/
+dist/
+.env
+.env.*
+*.log
+*.local.*
+tmp/
