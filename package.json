@@ -12,12 +12,16 @@
     "build": "node scripts/build-app.mjs",
     "install:plugin": "npm run build && node scripts/install-plugin.mjs",
     "install:codex": "node scripts/install-codex-plugin.mjs",
+    "codex:floater": "node scripts/codex-floater.mjs --always",
+    "codex:launch": "node scripts/codex-floater.mjs --watch-codex --launch-codex",
+    "install:floater": "node scripts/install-codex-floater.mjs",
+    "uninstall:floater": "node scripts/install-codex-floater.mjs --uninstall",
     "probe": "node scripts/probe-we.mjs",
     "panel": "node src/control-panel.mjs",
     "sync:companion": "node scripts/sync-companion.mjs --mode style_companion",
     "sync:clone": "node scripts/sync-companion.mjs --mode exact_clone",
     "sync:codex": "node scripts/sync-codex.mjs",
-    "test": "node --test test/bridge.test.mjs test/round2.test.mjs test/round3.test.mjs test/panel.test.mjs test/mcp-app.test.mjs test/tex.test.mjs test/macos.test.mjs test/codex.test.mjs"
+    "test": "node --test test/bridge.test.mjs test/round2.test.mjs test/round3.test.mjs test/panel.test.mjs test/mcp-app.test.mjs test/tex.test.mjs test/macos.test.mjs test/codex.test.mjs test/floater.test.mjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/ext-apps": "^2.2.0",

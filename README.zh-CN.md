@@ -87,7 +87,8 @@ npm run sync:codex
 
 `install:codex` 会在 `~/.codex/local-marketplaces/we-wallpaper-bridge/` 生成本地插件市场，并在检测到本机 `codex` 命令时自动注册（加 `-- --no-register` 可只生成文件）。
 
-- **纯鼠标可视化面板（推荐）**：在 Codex 里点一下 **WE Wallpaper Bridge** 的默认快捷提示（或调用 `open_wallpaper_panel({ openBrowser: true, client: "codex" })`），会直接打开本机 `127.0.0.1` 控制面板。点击 **+ 导入壁纸** 用鼠标选本地 PNG/JPEG/WebP（存入已忽略的 `state/imported/`），在实时透明预览里用鼠标调颜色、对比度、透明度和语法基线，再点 **一键应用并复制**。Codex CLI 主题和可选的桌面壁纸会自动生效，同时 `codex-theme-v1:...` 自动写入剪贴板，去 Codex 桌面端 `Settings > Appearance > Dark/Light Theme > Import` 右键点「粘贴」即可，全程无需键盘。
+- **绑定 Codex 启动的悬浮窗（推荐）**：运行一次 `npm run install:floater`。Windows 上会以无黑框模式加入开机启动，生成一个常驻托盘与置顶悬浮胶囊（`WE 壁纸`）：Codex 桌面端打开时自动出现，关闭时自动隐藏；单击直接以无地址栏的独立应用窗口打开控制面板，右键可一键同步并复制主题（`npm run uninstall:floater` 可卸载）。想立刻看到悬浮窗可运行 `npm run codex:floater`，想一起拉起 Codex 和悬浮窗可运行 `npm run codex:launch`。
+- **纯鼠标可视化面板**：在 Codex 里点一下 **WE Wallpaper Bridge** 的默认快捷提示（或调用 `open_wallpaper_panel({ openBrowser: true, client: "codex" })`），会直接打开本机 `127.0.0.1` 控制面板。点击 **+ 导入壁纸** 用鼠标选本地 PNG/JPEG/WebP（存入已忽略的 `state/imported/`），在实时透明预览里用鼠标调颜色、对比度、透明度和语法基线，再点 **一键应用并复制**。Codex CLI 主题和可选的桌面壁纸会自动生效，同时 `codex-theme-v1:...` 自动写入剪贴板，去 Codex 桌面端 `Settings > Appearance > Dark/Light Theme > Import` 右键点「粘贴」即可，全程无需键盘。
 - **命令行方式**：运行 `npm run sync:codex`（或加 `-- --apply-cli` 自动把 `[tui] theme = "we-companion"` 写进 `~/.codex/config.toml`）。
 
 ### 环境变量
@@ -121,6 +122,9 @@ npm run sync:codex
 npm run build           # 构建单文件 Antigravity 面板 dist/panel-app.html
 npm run install:plugin  # 构建并安装 Antigravity 插件
 npm run install:codex   # 安装并注册本地 Codex 插件市场
+npm run install:floater # 绑定悬浮窗与托盘到 Codex 启动
+npm run codex:floater   # 立即显示悬浮窗
+npm run codex:launch    # 同时启动 Codex 与悬浮窗
 npm run panel           # 启动 Antigravity + Codex 通用 Web 面板 http://127.0.0.1:43196
 npm run probe           # 探测本地 WE 安装与贴图格式
 npm run sync:companion  # 同步 Antigravity WE Companion 预设

@@ -87,7 +87,8 @@ npm run sync:codex
 
 `install:codex` creates a local marketplace plugin at `~/.codex/local-marketplaces/we-wallpaper-bridge/` and registers it with your local `codex` CLI when available (pass `-- --no-register` to write files only).
 
-- **Mouse-only visual panel (recommended)**: Click the **WE Wallpaper Bridge** plugin prompt in Codex (or call `open_wallpaper_panel` with `{ openBrowser: true, client: "codex" }`) to open the local `127.0.0.1` Web Control Panel directly in your browser. Use **+ Import Image** to upload a local PNG/JPEG/WebP by mouse (saved under gitignored `state/imported/`), tweak `surface`/`ink`/`accent`/`skill` colors, translucency, contrast, and syntax baseline with a live preview over your wallpaper, and click **Apply & Copy for Codex**. It updates Codex CLI automatically, optionally switches your desktop wallpaper, and copies `codex-theme-v1:...` to your clipboard so Codex Desktop only needs right-click → **Paste** under `Settings > Appearance > Dark/Light Theme > Import`.
+- **Floating pill bound to Codex (recommended)**: Run `npm run install:floater` once. On Windows, a small always-on-top pill (`WE Panel` / `WE 壁纸`) and tray icon register in Startup with no console flash, auto-show whenever Codex Desktop opens, and auto-hide when it closes. Single-click opens the control panel in a borderless app window; right-click offers quick sync & copy (`npm run uninstall:floater` removes it). Run `npm run codex:floater` to show the pill immediately, or `npm run codex:launch` to launch Codex Desktop together with the pill.
+- **Mouse-only visual panel**: Click the **WE Wallpaper Bridge** plugin prompt in Codex (or call `open_wallpaper_panel` with `{ openBrowser: true, client: "codex" }`) to open the local `127.0.0.1` Web Control Panel directly in your browser. Use **+ Import Image** to upload a local PNG/JPEG/WebP by mouse (saved under gitignored `state/imported/`), tweak `surface`/`ink`/`accent`/`skill` colors, translucency, contrast, and syntax baseline with a live preview over your wallpaper, and click **Apply & Copy for Codex**. It updates Codex CLI automatically, optionally switches your desktop wallpaper, and copies `codex-theme-v1:...` to your clipboard so Codex Desktop only needs right-click → **Paste** under `Settings > Appearance > Dark/Light Theme > Import`.
 - **CLI option**: run `npm run sync:codex` (or `npm run sync:codex -- --apply-cli` to write `[tui] theme = "we-companion"` into `~/.codex/config.toml`).
 
 ### Environment variables
@@ -121,6 +122,9 @@ npm run sync:codex
 npm run build           # Build single-file Antigravity panel (dist/panel-app.html)
 npm run install:plugin  # Build and install Antigravity plugin
 npm run install:codex   # Install and register local Codex marketplace plugin
+npm run install:floater # Bind floating pill + tray icon to Codex startup
+npm run codex:floater   # Show floating pill immediately
+npm run codex:launch    # Launch Codex Desktop + floating pill
 npm run panel           # Web control panel for Antigravity + Codex (http://127.0.0.1:43196)
 npm run probe           # Probe local WE install and texture formats
 npm run sync:companion  # Sync Antigravity WE Companion preset

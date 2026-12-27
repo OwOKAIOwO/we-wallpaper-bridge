@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { parseFloaterArgs, resolveFloaterScriptPath } from "../scripts/codex-floater.mjs";
+import {
+  buildMacLaunchAgentPlist,
+  buildStartupVbs,
+  installCodexFloater,
+  uninstallCodexFloater
+} from "../scripts/install-codex-floater.mjs";
+
+test("parseFloaterArgs handles watch, always, launch, and port flags", () => {
+  const d = parseFloaterArgs([]);
+  assert.equal(d.watchCodex, true);
+  assert.equal(d.launchCodex, false);
+
+  const a = parseFloaterArgs(["--always", "--launch-codex", "--port", "45555"]);
+  assert.equal(a.watchCodex, false);
+  assert.equal(a.launchCodex, true);
+  assert.equal(a.port, 45555);
+});
+
+test("buildStartupVbs and buildMacLaunchAgentPlist generate valid startup scripts", () => {
+  const vbs = buildStartupVbs("C:\\Node\\node.exe", "C:\\app\\scripts\\codex-floater.mjs", ["--watch-codex"]);
+  assert.ok(vbs.includes('CreateObject("WScript.Shell")'));
+  assert.ok(vbs.includes("--watch-codex"));
+  assert.ok(vbs.includes(", 0, False"));
+
+  const plist = buildMacLaunchAgentPlist("/usr/local/bin/node", "/Users/dev/a&b/codex-floater.mjs", ["--watch-codex"]);
+  assert.ok(plist.includes("<plist version=\"1.0\">"));
+  assert.ok(plist.includes("a&amp;b"));
+  assert.ok(plist.includes("<key>RunAtLoad</key>"));
+  assert.ok(plist.includes("<string>--watch-codex</string>"));
+});
+
+test("installCodexFloater and uninstallCodexFloater work cleanly on mocked win32 and darwin", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "we-floater-"));
+  try {
+    const appData = path.join(tmp, "AppData", "Roaming");
+    const homeDir = path.join(tmp, "home");
+
+    const winInst = installCodexFloater({
+      platform: "win32",
+      appData,
+      nodeExe: "node",
+      floaterScript: "C:\\demo\\codex-floater.mjs",
+      noStart: true
+    });
+    assert.equal(winInst.installed, true);
+    assert.ok(fs.existsSync(winInst.entryPath));
+    const winRem = uninstallCodexFloater({ platform: "win32", appData });
+    assert.equal(winRem.removed, true);
+    assert.equal(fs.existsSync(winInst.entryPath), false);
+
+    const macInst = installCodexFloater({
+      platform: "darwin",
+      homeDir,
+      nodeExe: "/usr/local/bin/node",
+      floaterScript: "/demo/codex-floater.mjs",
+      noStart: true
+    });
+    assert.equal(macInst.installed, true);
+    assert.ok(fs.existsSync(macInst.entryPath));
+    const macRem = uninstallCodexFloater({ platform: "darwin", homeDir });
+    assert.equal(macRem.removed, true);
+    assert.equal(fs.existsSync(macInst.entryPath), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("windows-floater.ps1 parses cleanly under PowerShell (win32 only)", (t) => {
+  const ps1 = resolveFloaterScriptPath();
+  assert.ok(fs.existsSync(ps1));
+  if (process.platform !== "win32") {
+    t.skip("Windows PowerShell only");
+    return;
+  }
+  const checkCmd = [
+    "$tokens = $null; $errors = $null",
+    `[void][System.Management.Automation.Language.Parser]::ParseFile('${ps1.replace(/'/g, "''")}', [ref]$tokens, [ref]$errors)`,
+    "if ($errors -and $errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }"
+  ].join("; ");
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", checkCmd], {
+    stdio: "pipe",
+    windowsHide: true
+  });
+});
