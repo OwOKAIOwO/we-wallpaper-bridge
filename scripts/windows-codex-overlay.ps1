@@ -19,10 +19,17 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace WeWallpaperBridge {
+  public class TargetApp {
+    public string processName = "";
+    public string titleContains = "";
+    public string label = "";
+  }
+
   public class OverlayConfig {
     public bool enabled = true;
     public string imagePath = "";
@@ -34,6 +41,7 @@ namespace WeWallpaperBridge {
     public string[] palette = new string[] { "#12213d", "#24437a", "#0c1428" };
     public string[] accents = new string[] { "#6ea2ff", "#9b87f5", "#38bdf8" };
     public string title = "";
+    public TargetApp[] targetApps = null;
   }
 
   internal class Particle {
@@ -82,6 +90,10 @@ namespace WeWallpaperBridge {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
@@ -195,24 +207,90 @@ namespace WeWallpaperBridge {
       } catch { }
     }
 
-    IntPtr FindCodexWindow() {
-      if ((DateTime.UtcNow - lastProcessScan).TotalMilliseconds < 700 && targetHwnd != IntPtr.Zero) {
-        if (IsWindowVisible(targetHwnd)) return targetHwnd;
+    TargetApp[] GetEffectiveTargets() {
+      if (cfg.targetApps != null && cfg.targetApps.Length > 0) return cfg.targetApps;
+      return new TargetApp[] {
+        new TargetApp { processName = "Codex", titleContains = "", label = "Codex" },
+        new TargetApp { processName = "ChatGPT", titleContains = "", label = "Codex / ChatGPT" },
+        new TargetApp { processName = "Gemini", titleContains = "", label = "Gemini Desktop" }
+      };
+    }
+
+    static string NormalizeProcName(string name) {
+      if (string.IsNullOrEmpty(name)) return "";
+      string s = name.Trim();
+      if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - 4);
+      return s;
+    }
+
+    static string ReadWindowTitle(IntPtr hWnd) {
+      int len = GetWindowTextLength(hWnd);
+      if (len <= 0) return "";
+      StringBuilder sb = new StringBuilder(len + 1);
+      GetWindowText(hWnd, sb, sb.Capacity);
+      return sb.ToString();
+    }
+
+    bool WindowMatchesTargets(IntPtr hWnd, TargetApp[] targets) {
+      if (hWnd == IntPtr.Zero || hWnd == Handle || !IsWindowVisible(hWnd) || IsIconic(hWnd)) return false;
+      RECT r;
+      if (!GetWindowRect(hWnd, out r) || (r.Right - r.Left) < 240 || (r.Bottom - r.Top) < 180) return false;
+      string title = ReadWindowTitle(hWnd);
+      if (title.IndexOf("WE Wallpaper Bridge", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+      uint pid;
+      GetWindowThreadProcessId(hWnd, out pid);
+      if (pid == 0) return false;
+      string procName = "";
+      try {
+        using (Process p = Process.GetProcessById((int)pid)) {
+          procName = p.ProcessName ?? "";
+        }
+      } catch {
+        return false;
+      }
+      foreach (TargetApp t in targets) {
+        if (t == null) continue;
+        string wantProc = NormalizeProcName(t.processName);
+        if (string.IsNullOrEmpty(wantProc)) continue;
+        if (!string.Equals(procName, wantProc, StringComparison.OrdinalIgnoreCase)) continue;
+        if (!string.IsNullOrEmpty(t.titleContains) &&
+            title.IndexOf(t.titleContains, StringComparison.OrdinalIgnoreCase) < 0) {
+          continue;
+        }
+        return true;
+      }
+      return false;
+    }
+
+    // shortcut: single overlay tracks active or most-recently-focused matching target app to keep CPU <2%.
+    IntPtr FindTargetWindow() {
+      TargetApp[] targets = GetEffectiveTargets();
+      IntPtr fg = GetForegroundWindow();
+      if (fg != IntPtr.Zero && WindowMatchesTargets(fg, targets)) {
+        targetHwnd = fg;
+        return fg;
+      }
+      if (targetHwnd != IntPtr.Zero && WindowMatchesTargets(targetHwnd, targets)) {
+        return targetHwnd;
+      }
+      if ((DateTime.UtcNow - lastProcessScan).TotalMilliseconds < 650) {
+        targetHwnd = IntPtr.Zero;
+        return IntPtr.Zero;
       }
       lastProcessScan = DateTime.UtcNow;
       IntPtr found = IntPtr.Zero;
       try {
-        foreach (string name in new string[] { "Codex", "ChatGPT" }) {
-          Process[] procs = Process.GetProcessesByName(name);
+        foreach (TargetApp t in targets) {
+          if (t == null) continue;
+          string wantProc = NormalizeProcName(t.processName);
+          if (string.IsNullOrEmpty(wantProc)) continue;
+          Process[] procs = Process.GetProcessesByName(wantProc);
           foreach (Process p in procs) {
             try {
               IntPtr h = p.MainWindowHandle;
-              if (h != IntPtr.Zero && IsWindowVisible(h)) {
-                RECT r;
-                if (GetWindowRect(h, out r) && (r.Right - r.Left) >= 240 && (r.Bottom - r.Top) >= 180) {
-                  found = h;
-                  break;
-                }
+              if (WindowMatchesTargets(h, targets)) {
+                found = h;
+                break;
               }
             } catch { }
             finally { p.Dispose(); }
@@ -469,7 +547,7 @@ namespace WeWallpaperBridge {
         HideOverlay();
         return;
       }
-      IntPtr hwnd = FindCodexWindow();
+      IntPtr hwnd = FindTargetWindow();
       if (hwnd == IntPtr.Zero || IsIconic(hwnd)) {
         HideOverlay();
         return;

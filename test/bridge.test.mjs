@@ -283,7 +283,7 @@ test("MCP stdio server handles initialize, tools/list, and all bridge tools", as
     assert.equal(init.result.serverInfo.name, "we-wallpaper-bridge");
 
     const list = await send(2, "tools/list", {});
-    assert.equal(list.result.tools.length, 14);
+    assert.equal(list.result.tools.length, 16);
 
     const cur = await send(3, "tools/call", { name: "get_current_we_wallpaper", arguments: {} });
     const curPayload = JSON.parse(cur.result.content[0].text);

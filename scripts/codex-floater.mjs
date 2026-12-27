@@ -83,7 +83,9 @@ async function runFloater(argv) {
       "-ApiBase",
       apiBase,
       "-StateFile",
-      posFile
+      posFile,
+      "-ConfigFile",
+      resolveCodexOverlayConfigPath()
     ];
     if (opts.watchCodex) psArgs.push("-WatchCodex");
     if (opts.launchCodex) psArgs.push("-LaunchCodex");

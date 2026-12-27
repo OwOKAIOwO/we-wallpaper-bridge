@@ -118,8 +118,14 @@ test("windows-codex-overlay.ps1 parses and compiles cleanly under PowerShell (wi
   }
   const checkCmd = [
     "$tokens = $null; $errors = $null",
-    `[void][System.Management.Automation.Language.Parser]::ParseFile('${ps1.replace(/'/g, "''")}', [ref]$tokens, [ref]$errors)`,
-    "if ($errors -and $errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }"
+    `$p = '${ps1.replace(/'/g, "''")}'`,
+    "[void][System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$tokens, [ref]$errors)",
+    "if ($errors -and $errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }",
+    "$raw = Get-Content -Raw $p",
+    "$m = [regex]::Match($raw, \"(?s)\\`$source = @'\\r?\\n(.*?)\\r?\\n'@\")",
+    "if (-not $m.Success) { throw 'Missing C# overlay block' }",
+    "Add-Type -TypeDefinition $m.Groups[1].Value -ReferencedAssemblies @('System.Windows.Forms','System.Drawing','System.Web.Extensions')",
+    "if ($null -eq [WeWallpaperBridge.OverlayConfig].GetField('targetApps')) { throw 'Missing targetApps field' }"
   ].join("; ");
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", checkCmd], {
     stdio: "pipe",

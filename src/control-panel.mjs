@@ -3,7 +3,12 @@ import http from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { defaultVisualSettings, getBridgeState, updateVisualSettings } from "./bridge-state.mjs";
-import { readCodexOverlayConfig, writeCodexOverlayConfig } from "./codex-overlay.mjs";
+import {
+  PRESET_OVERLAY_APPS,
+  listRunningOverlayApps,
+  readCodexOverlayConfig,
+  writeCodexOverlayConfig
+} from "./codex-overlay.mjs";
 import { createToolHandler } from "./mcp-server.mjs";
 import { resolveHighResSourceImage } from "./tex-extractor.mjs";
 import { importLocalImageWallpaper } from "./wallpaper-importer.mjs";
@@ -205,6 +210,29 @@ const HTML_UI = `<!doctype html>
   .range-rec-band { position: absolute; top: 0; bottom: 0; left: 28.57%; width: 23.81%; border-radius: 999px; background: linear-gradient(90deg, rgba(74,222,128,0.55), rgba(56,189,248,0.6)); }
   .range-hint { font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
   .range-hint.warn { color: var(--warn); }
+  .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 4px 9px;
+    border-radius: 999px; border: 1px solid var(--line); background: rgba(12, 18, 36, 0.48); color: var(--muted); cursor: pointer;
+  }
+  .chip.active {
+    background: linear-gradient(135deg, rgba(110, 162, 255, 0.3), rgba(155, 135, 245, 0.28));
+    color: var(--fg); border-color: rgba(145, 190, 255, 0.65);
+  }
+  .chip .chip-x { opacity: 0.72; font-size: 10px; }
+  .text-in {
+    font: inherit; color: var(--fg); background: rgba(8, 12, 24, 0.78);
+    border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; outline: none; min-width: 120px; flex: 1;
+  }
+  .text-in:focus { border-color: var(--accent); }
+  .run-list { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow-y: auto; }
+  .run-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left;
+    padding: 6px 9px; border-radius: 8px; border: 1px solid var(--line); background: rgba(10, 16, 32, 0.45); font-size: 11.5px;
+  }
+  .run-item.active { border-color: var(--accent); background: rgba(110, 162, 255, 0.16); }
+  .run-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .run-sub { font-size: 10.5px; color: var(--muted); }
   .toggle { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; cursor: pointer; gap: 8px; }
   .toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
   .color-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
@@ -262,6 +290,7 @@ const HTML_UI = `<!doctype html>
     <div class="actions">
       <div id="clientSeg" class="seg">
         <button type="button" data-client="codex">Codex</button>
+        <button type="button" data-client="apps" data-i18n="tabApps"></button>
         <button type="button" data-client="antigravity">Antigravity</button>
       </div>
       <div id="langSeg" class="seg">
@@ -403,6 +432,44 @@ const HTML_UI = `<!doctype html>
     </div>
   </div>
 
+  <div id="appsView" class="view-panel">
+    <div class="grid">
+      <section class="card">
+        <h2 data-i18n="appsCardTargets"></h2>
+        <div style="font-size:11px;color:var(--muted);" data-i18n="appsTargetHint"></div>
+        <div id="appsSelectedChips" class="chip-list"></div>
+        <div class="label"><span data-i18n="appsPresetsLabel"></span></div>
+        <div id="appsPresetChips" class="chip-list"></div>
+        <div class="actions">
+          <input id="customProcInput" class="text-in" type="text"/>
+          <input id="customTitleInput" class="text-in" type="text"/>
+          <button id="addCustomAppBtn" type="button" data-i18n="appsAddBtn"></button>
+        </div>
+        <div class="actions">
+          <button id="appsApplyBtn" type="button" class="primary" data-i18n="appsApplyBtn"></button>
+          <button id="refreshAppsBtn" type="button" data-i18n="appsRefreshBtn"></button>
+        </div>
+        <div class="label"><span data-i18n="appsRunningLabel"></span></div>
+        <div id="appsRunningList" class="run-list"></div>
+      </section>
+
+      <section class="card">
+        <h2 data-i18n="agentsCardTitle"></h2>
+        <div style="font-size:11px;color:var(--muted);" data-i18n="agentsHint"></div>
+        <label class="toggle"><span>Gemini CLI (~/.gemini/settings.json)</span><input type="checkbox" class="agent-chk" value="gemini-cli" checked/></label>
+        <label class="toggle"><span>Claude Code (~/.claude/themes/we-companion.json)</span><input type="checkbox" class="agent-chk" value="claude-code" checked/></label>
+        <label class="toggle"><span>Cursor (workbench.colorCustomizations)</span><input type="checkbox" class="agent-chk" value="cursor"/></label>
+        <label class="toggle"><span>VS Code (workbench.colorCustomizations)</span><input type="checkbox" class="agent-chk" value="vscode"/></label>
+        <label class="toggle"><span>Windsurf (workbench.colorCustomizations)</span><input type="checkbox" class="agent-chk" value="windsurf"/></label>
+        <label class="toggle"><span data-i18n="agentsAlsoOverlay"></span><input id="agentsAlsoOverlay" type="checkbox" checked/></label>
+        <div class="actions">
+          <button id="syncAgentsBtn" type="button" class="primary" data-i18n="agentsSyncBtn"></button>
+        </div>
+        <div id="agentsResult" style="font-size:11px;color:var(--muted);white-space:pre-wrap;"></div>
+      </section>
+    </div>
+  </div>
+
   <div id="agyView" class="view-panel">
     <div class="preview-card">
       <div class="preview-bar">
@@ -515,6 +582,17 @@ const I18N = {
     loading: "正在加载本机壁纸…", connected: "已连接：", syncing: "正在应用…", synced: "已同步 Antigravity 主题",
     importedOk: "已导入壁纸：", matchedMotion: "，自动匹配动效：", importFail: "导入失败：", codexApplied: "已一键更新 Codex 实时背景动效与 CLI 主题（如需同步 Codex 窗口基础配色，已静默复制导入串，右键粘贴即可）。",
     codexAppliedNoClip: "已一键更新 Codex 实时背景动效与 CLI 主题。",
+    tabApps: "通用应用", appsCardTargets: "叠加层目标应用（任意 Windows 应用）",
+    appsTargetHint: "选中的应用都会共用当前壁纸背景与动效叠加层（含 Gemini 桌面版、Codex 及任意窗口）。",
+    appsPresetsLabel: "常用预设", appsAddBtn: "+ 添加", appsApplyBtn: "应用到所选应用",
+    appsRefreshBtn: "刷新运行中窗口", appsRunningLabel: "当前正在运行的应用（点击添加/移除）",
+    appsProcPh: "进程名（如 Gemini / Cursor）", appsTitlePh: "窗口标题关键词（可选）",
+    appsEmptyRunning: "未检测到其他可见窗口（仅 Windows 支持枚举）",
+    appsSaved: "已更新叠加层目标应用：", appsNeedOne: "请至少保留一个目标应用或先在上方添加。",
+    agentsCardTitle: "其他 Agent 原生配色同步",
+    agentsHint: "有官方主题配置文件的 Agent/编辑器可直接写入原生配色；无法热换底图的桌面端可继续套用左侧叠加层。",
+    agentsAlsoOverlay: "同时把当前壁纸配色更新到实时叠加层",
+    agentsSyncBtn: "一键同步原生配色", agentsSynced: "已同步原生配色：", agentsNone: "请至少勾选一个目标 Agent。",
     desktopSwitched: " | 已切换桌面壁纸", desktopFail: " | 桌面壁纸切换未完成：", errPrefix: "错误："
   },
   en: {
@@ -550,13 +628,27 @@ const I18N = {
     loading: "Loading local wallpapers…", connected: "Connected: ", syncing: "Applying…", synced: "Synced Antigravity theme",
     importedOk: "Imported wallpaper: ", matchedMotion: " | matched motion: ", importFail: "Import failed: ", codexApplied: "Updated Codex live overlay and CLI theme (base color string also copied to clipboard if needed).",
     codexAppliedNoClip: "Updated Codex live overlay and CLI theme.",
+    tabApps: "Any App", appsCardTargets: "Overlay Target Apps (Any Windows App)",
+    appsTargetHint: "Attached apps share the live wallpaper & motion overlay (Codex, Gemini Desktop, or any window).",
+    appsPresetsLabel: "Quick presets", appsAddBtn: "+ Add", appsApplyBtn: "Apply to Selected Apps",
+    appsRefreshBtn: "Refresh Running Apps", appsRunningLabel: "Running Windows (click to toggle)",
+    appsProcPh: "Process name (e.g. Gemini)", appsTitlePh: "Title filter (optional)",
+    appsEmptyRunning: "No other visible windows detected (Windows only)",
+    appsSaved: "Updated overlay targets: ", appsNeedOne: "Add at least one target app first.",
+    agentsCardTitle: "Native Agent Theme Sync",
+    agentsHint: "Write official native theme configs for CLI agents and editors; use the overlay on the left for desktop apps without background hooks.",
+    agentsAlsoOverlay: "Also refresh live overlay with active wallpaper",
+    agentsSyncBtn: "Sync Native Themes", agentsSynced: "Synced native themes: ", agentsNone: "Select at least one agent first.",
     desktopSwitched: " | desktop wallpaper switched", desktopFail: " | desktop switch skipped: ", errPrefix: "Error: "
   }
 };
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-let clientTab = params.get("client") === "codex" ? "codex" : "codex";
+let clientTab = ["codex", "apps", "antigravity"].includes(params.get("client")) ? params.get("client") : "codex";
+let targetApps = [];
+let presetApps = [];
+let runningApps = [];
 let languagePref = "auto";
 let systemLocale = "";
 let wallpapers = [];
@@ -593,16 +685,106 @@ function applyLang() {
   document.title = s.title;
   for (const n of document.querySelectorAll("[data-i18n]")) n.textContent = s[n.getAttribute("data-i18n")] || "";
   $("wpSearch").placeholder = s.searchPh;
+  if ($("customProcInput")) $("customProcInput").placeholder = s.appsProcPh;
+  if ($("customTitleInput")) $("customTitleInput").placeholder = s.appsTitlePh;
   setActiveBtn("langSeg", "data-lang", languagePref);
   updateReadouts();
   renderPicker();
+  renderAppsUi();
 }
 
 function setClient(c) {
-  clientTab = c === "antigravity" ? "antigravity" : "codex";
+  clientTab = c === "antigravity" ? "antigravity" : (c === "apps" ? "apps" : "codex");
   setActiveBtn("clientSeg", "data-client", clientTab);
   $("codexView").className = "view-panel" + (clientTab === "codex" ? " active" : "");
+  $("appsView").className = "view-panel" + (clientTab === "apps" ? " active" : "");
   $("agyView").className = "view-panel" + (clientTab === "antigravity" ? " active" : "");
+  if (clientTab === "apps" && runningApps.length === 0) refreshApps().catch(() => {});
+}
+
+function appKey(a) {
+  return String(a?.processName || "").trim().replace(/\.exe$/i, "").toLowerCase() + "|" + String(a?.titleContains || "").trim().toLowerCase();
+}
+function hasTargetApp(a) {
+  const k = appKey(a);
+  return targetApps.some((item) => appKey(item) === k);
+}
+function toggleTargetApp(a) {
+  const proc = String(a?.processName || "").trim().replace(/\.exe$/i, "");
+  if (!proc) return;
+  const k = appKey({ processName: proc, titleContains: a.titleContains || "" });
+  if (targetApps.some((item) => appKey(item) === k)) {
+    targetApps = targetApps.filter((item) => appKey(item) !== k);
+  } else {
+    targetApps.push({ processName: proc, titleContains: String(a.titleContains || "").trim(), label: String(a.label || proc).trim() });
+  }
+  renderAppsUi();
+}
+function renderAppsUi() {
+  const selEl = $("appsSelectedChips");
+  const preEl = $("appsPresetChips");
+  const runEl = $("appsRunningList");
+  if (!selEl || !preEl || !runEl) return;
+  selEl.replaceChildren();
+  for (const a of targetApps) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip active";
+    const lbl = document.createElement("span");
+    lbl.textContent = (a.label || a.processName) + (a.titleContains ? " · " + a.titleContains : "");
+    const x = document.createElement("span");
+    x.className = "chip-x";
+    x.textContent = "×";
+    b.append(lbl, x);
+    b.addEventListener("click", () => toggleTargetApp(a));
+    selEl.appendChild(b);
+  }
+  preEl.replaceChildren();
+  for (const p of presetApps) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip" + (hasTargetApp(p) ? " active" : "");
+    b.textContent = p.label || p.processName;
+    b.addEventListener("click", () => toggleTargetApp(p));
+    preEl.appendChild(b);
+  }
+  runEl.replaceChildren();
+  if (runningApps.length === 0) {
+    const d = document.createElement("div");
+    d.className = "run-sub";
+    d.textContent = t().appsEmptyRunning;
+    runEl.appendChild(d);
+    return;
+  }
+  for (const r of runningApps) {
+    const active = hasTargetApp({ processName: r.processName, titleContains: "" });
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "run-item" + (active ? " active" : "");
+    const left = document.createElement("div");
+    left.className = "run-meta";
+    const nm = document.createElement("div");
+    nm.textContent = r.processName;
+    const ti = document.createElement("div");
+    ti.className = "run-sub";
+    ti.textContent = r.title;
+    left.append(nm, ti);
+    const mark = document.createElement("span");
+    mark.className = "wp-tag";
+    mark.textContent = active ? "✓" : "+";
+    b.append(left, mark);
+    b.addEventListener("click", () => toggleTargetApp({ processName: r.processName, titleContains: "", label: r.processName }));
+    runEl.appendChild(b);
+  }
+}
+async function refreshApps() {
+  const res = await fetch("/api/apps");
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  presetApps = data.presets || [];
+  runningApps = data.running || [];
+  if (Array.isArray(data.targetApps)) targetApps = data.targetApps;
+  renderAppsUi();
 }
 
 function renderPicker() {
@@ -813,6 +995,7 @@ function fillForm(state) {
       codexEffectStyle = state.codexOverlay.effectStyle;
       setActiveBtn("codexStyleSeg", "data-style", codexEffectStyle);
     }
+    if (Array.isArray(state.codexOverlay.targetApps)) targetApps = state.codexOverlay.targetApps;
   }
   updateReadouts();
   applyLang();
@@ -933,6 +1116,74 @@ $("resetBtn").addEventListener("click", async () => {
   const data = await res.json();
   if (res.ok) { fillForm(data); await requestPreview(); setStatus(t().synced, "ok"); }
 });
+$("addCustomAppBtn").addEventListener("click", () => {
+  const proc = $("customProcInput").value.trim().replace(/\.exe$/i, "");
+  if (!proc) return;
+  const titleContains = $("customTitleInput").value.trim();
+  const next = { processName: proc, titleContains, label: proc };
+  if (!hasTargetApp(next)) targetApps.push(next);
+  $("customProcInput").value = "";
+  $("customTitleInput").value = "";
+  renderAppsUi();
+});
+$("refreshAppsBtn").addEventListener("click", () => {
+  refreshApps().catch((err) => setStatus(t().errPrefix + err.message, "err"));
+});
+$("appsApplyBtn").addEventListener("click", async () => {
+  if (targetApps.length === 0) { setStatus(t().appsNeedOne, "err"); return; }
+  $("appsApplyBtn").disabled = true; setStatus(t().syncing);
+  try {
+    const res = await fetch("/api/overlay/apps", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target: selectedTarget || undefined,
+        targetApps,
+        enabled: $("codexOverlayEnabled").checked,
+        wallpaperOpacity: Number($("codexOverlayOpacity").value),
+        centerMask: Number($("codexOverlayMask").value),
+        motionEnabled: $("codexOverlayMotion").checked,
+        motionIntensity: Number($("codexOverlayIntensity").value),
+        effectStyle: codexEffectStyle
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    targetApps = data.overlay?.targetApps || targetApps;
+    renderAppsUi();
+    setStatus(t().appsSaved + targetApps.map((a) => a.label || a.processName).join(", "), "ok");
+  } catch (err) {
+    setStatus(t().errPrefix + err.message, "err");
+  } finally { $("appsApplyBtn").disabled = false; }
+});
+$("syncAgentsBtn").addEventListener("click", async () => {
+  const targets = Array.from(document.querySelectorAll(".agent-chk:checked")).map((n) => n.value);
+  if (targets.length === 0) { setStatus(t().agentsNone, "err"); return; }
+  $("syncAgentsBtn").disabled = true; setStatus(t().syncing);
+  try {
+    const res = await fetch("/api/agents/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target: selectedTarget || undefined,
+        targets,
+        applyConfig: true,
+        updateOverlay: $("agentsAlsoOverlay").checked,
+        targetApps: targetApps.length ? targetApps : undefined
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    const lines = (data.targets || []).map((id) => {
+      const r = data.results?.[id] || {};
+      return id + ": " + (r.status || "ok") + (r.filesWritten?.length ? " (" + r.filesWritten.join(", ") + ")" : "");
+    });
+    $("agentsResult").textContent = lines.join("\n");
+    setStatus(t().agentsSynced + (data.targets || []).join(", "), "ok");
+  } catch (err) {
+    setStatus(t().errPrefix + err.message, "err");
+  } finally { $("syncAgentsBtn").disabled = false; }
+});
 
 setClient(clientTab);
 loadState().catch((err) => setStatus(t().errPrefix + err.message, "err"));
@@ -1021,6 +1272,12 @@ export function createControlPanelServer(options = {}) {
       themeDir: options.themeDir,
       codexHome: options.codexHome,
       codexOverlayPath: options.codexOverlayPath,
+      homeDir: options.homeDir,
+      appData: options.appData,
+      platform: options.platform,
+      geminiSettingsPath: options.geminiSettingsPath,
+      claudeHome: options.claudeHome,
+      editorSettingsPaths: options.editorSettingsPaths,
       encoder: options.encoder,
       disableSampling: options.disableSampling
     });
@@ -1117,6 +1374,68 @@ export function createControlPanelServer(options = {}) {
         const result = importLocalImageWallpaper(body, {
           importedDir: options.importedDir,
           disableSampling: options.disableSampling
+        });
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, err?.statusCode || 500, { error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (req.method === "GET" && urlPath === "/api/apps") {
+      try {
+        const overlay = readCodexOverlayConfig(options.codexOverlayPath);
+        sendJson(res, 200, {
+          presets: PRESET_OVERLAY_APPS,
+          running: listRunningOverlayApps({ platform: options.platform }),
+          targetApps: overlay.targetApps || [],
+          overlay
+        });
+      } catch (err) {
+        sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (req.method === "POST" && urlPath === "/api/overlay/apps") {
+      if (!isAllowedOrigin(req)) {
+        sendJson(res, 403, { error: "Forbidden origin" });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = await callTool("configure_app_overlay", {
+          action: "set",
+          target: typeof body.target === "string" && body.target.trim() ? body.target.trim() : undefined,
+          targetApps: Array.isArray(body.targetApps) ? body.targetApps : undefined,
+          enabled: typeof body.enabled === "boolean" ? body.enabled : undefined,
+          wallpaperOpacity: body.wallpaperOpacity,
+          centerMask: body.centerMask,
+          motionEnabled: typeof body.motionEnabled === "boolean" ? body.motionEnabled : undefined,
+          motionIntensity: body.motionIntensity,
+          effectStyle: body.effectStyle
+        });
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, err?.statusCode || 500, { error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (req.method === "POST" && urlPath === "/api/agents/sync") {
+      if (!isAllowedOrigin(req)) {
+        sendJson(res, 403, { error: "Forbidden origin" });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = await callTool("sync_agent_themes", {
+          target: typeof body.target === "string" && body.target.trim() ? body.target.trim() : undefined,
+          targets: Array.isArray(body.targets) ? body.targets : undefined,
+          applyConfig: body.applyConfig !== false,
+          dryRun: Boolean(body.dryRun),
+          updateOverlay: Boolean(body.updateOverlay),
+          targetApps: Array.isArray(body.targetApps) ? body.targetApps : undefined
         });
         sendJson(res, 200, result);
       } catch (err) {

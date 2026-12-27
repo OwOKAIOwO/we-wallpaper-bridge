@@ -18,7 +18,12 @@ import {
   copyTextToOsClipboard,
   writeCodexThemes
 } from "./codex-theme.mjs";
-import { writeCodexOverlayConfig } from "./codex-overlay.mjs";
+import { SUPPORTED_NATIVE_AGENTS, syncNativeAgentThemes } from "./agent-themes.mjs";
+import {
+  listRunningOverlayApps,
+  readCodexOverlayConfig,
+  writeCodexOverlayConfig
+} from "./codex-overlay.mjs";
 import { prepareCloneAssets } from "./clone-renderer.mjs";
 import { generateCompanionAssets } from "./companion-generator.mjs";
 import { buildThemeSeeds, extractStyleProfile } from "./style-extractor.mjs";
@@ -371,6 +376,80 @@ const TOOLS = [
       additionalProperties: false
     },
     _meta: { ui: { visibility: ["app"] } }
+  },
+  {
+    name: "sync_agent_themes",
+    description:
+      "为本机其他 AI Agent/编辑器（Gemini CLI、Claude Code、Cursor、VS Code、Windsurf、Codex）生成并写入官方原生配色主题。 / Sync native color themes for Gemini CLI, Claude Code, Cursor, VS Code, Windsurf, and Codex.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", description: "Optional local wallpaper id or path." },
+        monitor: { type: "string", description: "Monitor key (default Monitor0)." },
+        targets: {
+          type: "array",
+          items: { type: "string", enum: SUPPORTED_NATIVE_AGENTS },
+          description: "Optional list of native agents to sync; defaults to auto-detected installed agents."
+        },
+        applyConfig: { type: "boolean", description: "Set active theme in config when supported (default true)." },
+        dryRun: { type: "boolean", description: "Return generated themes without writing files." },
+        updateOverlay: { type: "boolean", description: "Also update Windows live overlay image & colors." },
+        targetApps: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              processName: { type: "string" },
+              titleContains: { type: "string" },
+              label: { type: "string" }
+            },
+            required: ["processName"],
+            additionalProperties: false
+          },
+          description: "Optional list of target Windows applications for the live overlay."
+        }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "configure_app_overlay",
+    description:
+      "开放的通用应用叠加层接口：枚举运行中应用，或将实时壁纸与动效叠加到任意指定 Windows 应用（含 Codex、Gemini 桌面版、Claude、Cursor 等）上层。 / List running apps or attach the live wallpaper & motion overlay to any target Windows application.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: {
+          type: "string",
+          enum: ["get", "list_apps", "set", "add_app", "remove_app"],
+          description: "Operation to perform (default get)."
+        },
+        target: { type: "string", description: "Optional local wallpaper id or path when updating overlay art/colors." },
+        targetApps: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              processName: { type: "string" },
+              titleContains: { type: "string" },
+              label: { type: "string" }
+            },
+            required: ["processName"],
+            additionalProperties: false
+          }
+        },
+        processName: { type: "string", description: "Process name for add_app/remove_app (without .exe)." },
+        titleContains: { type: "string", description: "Optional window title filter substring." },
+        label: { type: "string", description: "Optional display label for add_app." },
+        enabled: { type: "boolean" },
+        wallpaperOpacity: { type: "number", minimum: 0, maximum: 0.45 },
+        centerMask: { type: "number", minimum: 0, maximum: 0.9 },
+        motionEnabled: { type: "boolean" },
+        motionIntensity: { type: "number", minimum: 0, maximum: 1 },
+        effectStyle: { type: "string", enum: ["aurora_motes", "particles", "streams", "minimal"] }
+      },
+      additionalProperties: false
+    }
   }
 ];
 
@@ -948,7 +1027,8 @@ export function createToolHandler(options = {}) {
             effectStyle: overlayInput.effectStyle ?? recMotion?.chatEffectStyle,
             palette: styleProfile.palette,
             accents: styleProfile.accents,
-            title: wp.title
+            title: wp.title,
+            ...(Array.isArray(overlayInput.targetApps) ? { targetApps: overlayInput.targetApps } : {})
           },
           options.codexOverlayPath
         );
@@ -1002,6 +1082,103 @@ export function createToolHandler(options = {}) {
           importedDir: options.importedDir,
           disableSampling: options.disableSampling
         });
+      }
+
+      case "sync_agent_themes": {
+        const monitorKey = args.monitor || "Monitor0";
+        const wp = resolveWallpaperTarget(env, args.target, monitorKey);
+        const styleProfile = getStyleProfileCached(wp, getBridgeState(statePath).visual);
+        const synced = syncNativeAgentThemes(styleProfile, {
+          targets: args.targets,
+          applyConfig: args.applyConfig !== false,
+          dryRun: Boolean(args.dryRun),
+          homeDir: options.homeDir,
+          appData: options.appData,
+          platform: options.platform,
+          geminiSettingsPath: options.geminiSettingsPath,
+          claudeHome: options.claudeHome,
+          editorSettingsPaths: options.editorSettingsPaths,
+          codexHome: options.codexHome
+        });
+        let overlay = null;
+        if (args.updateOverlay && !args.dryRun) {
+          const hd = resolveHighResSourceImage(wp, { disableTexExtract: Boolean(options.disableSampling) });
+          const rec = styleProfile.recommendedMotion || null;
+          overlay = writeCodexOverlayConfig(
+            {
+              enabled: true,
+              imagePath: hd?.imagePath && fs.existsSync(hd.imagePath) ? hd.imagePath : wp.previewPath || "",
+              motionIntensity: rec?.chatMotionIntensity,
+              effectStyle: rec?.chatEffectStyle,
+              palette: styleProfile.palette,
+              accents: styleProfile.accents,
+              title: wp.title,
+              ...(Array.isArray(args.targetApps) ? { targetApps: args.targetApps } : {})
+            },
+            options.codexOverlayPath
+          ).config;
+        }
+        return {
+          status: args.dryRun ? "dry_run" : "synced",
+          wallpaper: styleProfile.sourceWallpaper,
+          ...synced,
+          ...(overlay ? { overlay } : {})
+        };
+      }
+
+      case "configure_app_overlay": {
+        const action = String(args.action || "get").trim().toLowerCase();
+        if (action === "list_apps") {
+          return {
+            running: listRunningOverlayApps({ platform: options.platform }),
+            overlay: readCodexOverlayConfig(options.codexOverlayPath)
+          };
+        }
+        const current = readCodexOverlayConfig(options.codexOverlayPath);
+        if (action === "get") {
+          return {
+            overlayConfigPath: options.codexOverlayPath || undefined,
+            overlay: current
+          };
+        }
+        const patch = {};
+        if (Array.isArray(args.targetApps)) patch.targetApps = args.targetApps;
+        if (action === "add_app" && args.processName) {
+          const next = [...(current.targetApps || [])];
+          next.push({
+            processName: String(args.processName),
+            titleContains: String(args.titleContains || ""),
+            label: String(args.label || args.processName)
+          });
+          patch.targetApps = next;
+        } else if (action === "remove_app" && args.processName) {
+          const wantProc = String(args.processName).trim().replace(/\.exe$/i, "").toLowerCase();
+          const wantTitle = String(args.titleContains || "").trim().toLowerCase();
+          patch.targetApps = (current.targetApps || []).filter((item) => {
+            const p = String(item.processName || "").toLowerCase();
+            const t = String(item.titleContains || "").toLowerCase();
+            if (p !== wantProc) return true;
+            return wantTitle ? t !== wantTitle : false;
+          });
+        }
+        for (const k of ["enabled", "wallpaperOpacity", "centerMask", "motionEnabled", "motionIntensity", "effectStyle"]) {
+          if (args[k] !== undefined) patch[k] = args[k];
+        }
+        if (args.target) {
+          const wp = resolveWallpaperTarget(env, args.target, "Monitor0");
+          const styleProfile = getStyleProfileCached(wp, getBridgeState(statePath).visual);
+          const hd = resolveHighResSourceImage(wp, { disableTexExtract: Boolean(options.disableSampling) });
+          patch.imagePath = hd?.imagePath && fs.existsSync(hd.imagePath) ? hd.imagePath : wp.previewPath || "";
+          patch.palette = styleProfile.palette;
+          patch.accents = styleProfile.accents;
+          patch.title = wp.title;
+        }
+        const written = writeCodexOverlayConfig(patch, options.codexOverlayPath);
+        return {
+          status: "updated",
+          overlayConfigPath: written.configPath,
+          overlay: written.config
+        };
       }
 
       case "app_reset_settings": {

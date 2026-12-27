@@ -2,6 +2,7 @@ param(
   [string]$PanelUrl = "http://127.0.0.1:43196/?client=codex",
   [string]$ApiBase = "http://127.0.0.1:43196",
   [string]$StateFile = "",
+  [string]$ConfigFile = "",
   [switch]$WatchCodex,
   [switch]$LaunchCodex
 )
@@ -137,10 +138,32 @@ function Launch-CodexDesktop {
   }
 }
 
+function Get-TargetProcessNames {
+  $defaults = @("Codex", "ChatGPT", "Gemini")
+  if (-not $ConfigFile -or -not (Test-Path $ConfigFile)) {
+    return $defaults
+  }
+  try {
+    $cfg = Get-Content -Path $ConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($null -ne $cfg.targetApps -and @($cfg.targetApps).Count -gt 0) {
+      $names = @($cfg.targetApps | ForEach-Object {
+        $n = [string]$_.processName
+        if ($n) { $n.Trim() -replace "\.exe$", "" }
+      } | Where-Object { $_ })
+      if ($names.Count -gt 0) { return $names }
+    }
+  } catch {
+    # fall back to defaults
+  }
+  return $defaults
+}
+
 function Test-CodexGuiRunning {
   try {
+    $targets = Get-TargetProcessNames
     $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object {
-      ($_.ProcessName -eq "Codex" -or $_.ProcessName -eq "ChatGPT") -and $_.MainWindowHandle -ne [IntPtr]::Zero
+      $pn = $_.ProcessName
+      ($targets | Where-Object { $_ -ieq $pn }) -and $_.MainWindowHandle -ne [IntPtr]::Zero
     }
     return ($null -ne $procs -and @($procs).Count -gt 0)
   } catch {
