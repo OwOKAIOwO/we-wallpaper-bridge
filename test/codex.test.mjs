@@ -1,0 +1,209 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { installCodexPlugin } from "../scripts/install-codex-plugin.mjs";
+import {
+  VALID_CODEX_CODE_THEMES,
+  buildCodexCliTmTheme,
+  buildCodexDesktopTheme,
+  pickCodexCodeThemeId,
+  updateCodexConfigTuiTheme,
+  writeCodexThemes
+} from "../src/codex-theme.mjs";
+import { createControlPanelServer } from "../src/control-panel.mjs";
+import { createToolHandler } from "../src/mcp-server.mjs";
+import { contrastRatio } from "../src/style-extractor.mjs";
+
+function makeTinyJpegBuffer() {
+  return Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
+}
+
+function makeStyleProfile(overrides = {}) {
+  return {
+    sourceWallpaper: { id: "9001", title: 'Aurora & <Peak>', type: "scene" },
+    mode: "dark",
+    palette: ["#101830", "#223b7a", "#3f63c8"],
+    accents: ["#4f86f7", "#a78bfa"],
+    ...overrides
+  };
+}
+
+function makeFixture() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "we-codex-test-"));
+  const wpRoot = path.join(tmp, "we-431960");
+  const wpDir = path.join(wpRoot, "4242");
+  const codexHome = path.join(tmp, "codex-home");
+  const statePath = path.join(tmp, "state.json");
+  const themeDir = path.join(tmp, "agy-theme");
+  fs.mkdirSync(wpDir, { recursive: true });
+  fs.writeFileSync(path.join(wpDir, "preview.jpg"), makeTinyJpegBuffer());
+  fs.writeFileSync(
+    path.join(wpDir, "project.json"),
+    JSON.stringify({
+      title: "Codex Test Scene",
+      type: "scene",
+      file: "scene.json",
+      preview: "preview.jpg",
+      general: { properties: { schemecolor: { value: "0.22 0.48 0.92" } } }
+    }),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(wpDir, "scene.json"),
+    JSON.stringify({ general: { orthogonalprojection: { width: 1920, height: 1080 } }, objects: [] }),
+    "utf8"
+  );
+  return { tmp, wpRoot, codexHome, statePath, themeDir };
+}
+
+test("buildCodexDesktopTheme emits valid codex-theme-v1 JSON with AA contrast and safe fallback", () => {
+  const profile = makeStyleProfile();
+  const theme = buildCodexDesktopTheme(profile, { contrast: 140, codeThemeId: "not-real-id" });
+  assert.ok(theme.themeString.startsWith("codex-theme-v1:"));
+  const parsed = JSON.parse(theme.themeString.slice("codex-theme-v1:".length));
+  assert.equal(parsed.variant, "dark");
+  assert.ok(VALID_CODEX_CODE_THEMES.includes(parsed.codeThemeId));
+  assert.equal(parsed.codeThemeId, "tokyo-night");
+  assert.equal(parsed.theme.contrast, 100);
+  assert.equal(parsed.theme.opaqueWindows, false);
+  for (const hex of [
+    parsed.theme.accent,
+    parsed.theme.surface,
+    parsed.theme.ink,
+    parsed.theme.semanticColors.diffAdded,
+    parsed.theme.semanticColors.diffRemoved,
+    parsed.theme.semanticColors.skill
+  ]) {
+    assert.match(hex, /^#[0-9a-f]{6}$/);
+  }
+  assert.ok(contrastRatio(parsed.theme.ink, parsed.theme.surface) >= 4.5);
+  assert.ok(contrastRatio(parsed.theme.accent, parsed.theme.surface) >= 4.5);
+  assert.ok(contrastRatio(parsed.theme.semanticColors.skill, parsed.theme.surface) >= 4.5);
+
+  assert.equal(pickCodexCodeThemeId(profile, "light", "auto"), "github");
+  assert.equal(pickCodexCodeThemeId(profile, "dark", "dracula"), "dracula");
+});
+
+test("buildCodexCliTmTheme escapes XML and updateCodexConfigTuiTheme preserves unrelated TOML", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "we-codex-toml-"));
+  try {
+    const profile = makeStyleProfile();
+    const xml = buildCodexCliTmTheme(profile);
+    assert.ok(xml.includes("Aurora &amp; &lt;Peak&gt;"));
+    assert.ok(xml.includes("<plist version=\"1.0\">"));
+    assert.ok(xml.includes("<key>background</key>"));
+
+    const cfgPath = path.join(tmp, "config.toml");
+    const original = [
+      'model = "gpt-test"',
+      "",
+      "[mcp_servers.sample]",
+      'command = "node"',
+      "",
+      "[plugins.\"demo@local\"]",
+      "enabled = true",
+      ""
+    ].join("\n");
+    fs.writeFileSync(cfgPath, original, "utf8");
+
+    const r1 = updateCodexConfigTuiTheme(cfgPath, "we-companion");
+    assert.equal(r1.createdSection, true);
+    let updated = fs.readFileSync(cfgPath, "utf8");
+    assert.ok(updated.includes('[mcp_servers.sample]'));
+    assert.ok(updated.includes('[plugins."demo@local"]'));
+    assert.ok(updated.includes('[tui]\ntheme = "we-companion"'));
+
+    const r2 = updateCodexConfigTuiTheme(cfgPath, "custom-theme");
+    assert.equal(r2.createdSection, false);
+    updated = fs.readFileSync(cfgPath, "utf8");
+    assert.ok(updated.includes('theme = "custom-theme"'));
+    assert.equal((updated.match(/\[tui\]/g) || []).length, 1);
+
+    const written = writeCodexThemes(tmp, profile, { applyCliConfig: true });
+    assert.equal(written.cliConfigUpdated, true);
+    assert.ok(fs.existsSync(path.join(tmp, "themes", "we-companion-desktop.txt")));
+    assert.ok(fs.existsSync(path.join(tmp, "themes", "we-companion-desktop.json")));
+    assert.ok(fs.existsSync(path.join(tmp, "themes", "we-companion.tmTheme")));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("MCP sync_codex_theme and control panel POST /api/codex/sync enforce origin check", async () => {
+  const fx = makeFixture();
+  const callTool = createToolHandler({
+    installDir: fx.wpRoot,
+    statePath: fx.statePath,
+    themeDir: fx.themeDir,
+    codexHome: fx.codexHome,
+    disableSampling: true
+  });
+  const { server, host } = createControlPanelServer({
+    installDir: fx.wpRoot,
+    statePath: fx.statePath,
+    themeDir: fx.themeDir,
+    codexHome: fx.codexHome,
+    disableSampling: true
+  });
+  await new Promise((resolve) => server.listen(0, host, resolve));
+  const baseUrl = `http://${host}:${server.address().port}`;
+  try {
+    const dry = await callTool("sync_codex_theme", { dryRun: true, codeThemeId: "nord" });
+    assert.equal(dry.status, "dry_run");
+    assert.equal(dry.codeThemeId, "nord");
+    assert.ok(dry.codexThemeString.startsWith("codex-theme-v1:"));
+    assert.equal(fs.existsSync(path.join(fx.codexHome, "themes")), false);
+
+    const evilRes = await fetch(baseUrl + "/api/codex/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+      body: JSON.stringify({})
+    });
+    assert.equal(evilRes.status, 403);
+
+    const okRes = await fetch(baseUrl + "/api/codex/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({ codeThemeId: "catppuccin", contrast: 62, opaqueWindows: false })
+    });
+    assert.equal(okRes.status, 200);
+    const data = await okRes.json();
+    assert.equal(data.status, "synced");
+    assert.equal(data.codeThemeId, "catppuccin");
+    assert.equal(data.contrast, 62);
+    assert.ok(fs.existsSync(path.join(fx.codexHome, "themes", "we-companion.tmTheme")));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(fx.tmp, { recursive: true, force: true });
+  }
+});
+
+test("installCodexPlugin scaffolds valid Codex local marketplace and plugin files", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "we-codex-plugin-"));
+  try {
+    const res = installCodexPlugin({ codexHome: tmp, noRegister: true });
+    assert.equal(res.registered, false);
+    const mpPath = path.join(res.marketplaceDir, ".agents", "plugins", "marketplace.json");
+    const pjPath = path.join(res.pluginRoot, ".codex-plugin", "plugin.json");
+    const mcpPath = path.join(res.pluginRoot, ".mcp.json");
+    const iconPath = path.join(res.pluginRoot, "assets", "wallpaper-bridge.svg");
+    const skillPath = path.join(res.pluginRoot, "skills", "we-wallpaper-bridge", "SKILL.md");
+
+    const mp = JSON.parse(fs.readFileSync(mpPath, "utf8"));
+    const pj = JSON.parse(fs.readFileSync(pjPath, "utf8"));
+    const mcp = JSON.parse(fs.readFileSync(mcpPath, "utf8"));
+    assert.equal(mp.plugins[0].name, "we-wallpaper-bridge");
+    assert.equal(pj.name, "we-wallpaper-bridge");
+    assert.ok(mcp.mcpServers.we_wallpaper_bridge.args[0].endsWith("mcp-server.mjs"));
+    assert.ok(fs.existsSync(iconPath));
+    assert.ok(fs.readFileSync(skillPath, "utf8").includes("sync_codex_theme"));
+    const hostUser = os.userInfo().username;
+    for (const p of [mpPath, pjPath, iconPath, skillPath]) {
+      assert.equal(fs.readFileSync(p, "utf8").includes(hostUser), false);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

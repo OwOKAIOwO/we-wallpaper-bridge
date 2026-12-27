@@ -11,6 +11,11 @@ import {
   updateLastSync,
   updateVisualSettings
 } from "./bridge-state.mjs";
+import {
+  VALID_CODEX_CODE_THEMES,
+  buildCodexDesktopTheme,
+  writeCodexThemes
+} from "./codex-theme.mjs";
 import { prepareCloneAssets } from "./clone-renderer.mjs";
 import { generateCompanionAssets } from "./companion-generator.mjs";
 import { buildThemeSeeds, extractStyleProfile } from "./style-extractor.mjs";
@@ -29,8 +34,8 @@ export const PANEL_RESOURCE_URI = "ui://we-wallpaper-bridge/panel.html";
 const PANEL_MIME_TYPE = "text/html;profile=mcp-app";
 
 const SERVER_INFO = {
-  name: "agy-we-wallpaper-bridge",
-  version: "0.2.0"
+  name: "we-wallpaper-bridge",
+  version: "0.3.0"
 };
 
 const TOOLS = [
@@ -235,6 +240,32 @@ const TOOLS = [
         focusY: { type: "number", minimum: 0, maximum: 100 },
         customSvg: { type: "string", description: "Optional Gemini/agent-authored animated SVG for Home surface (strictly validated)." },
         customChatSvg: { type: "string", description: "Optional Gemini/agent-authored animated SVG for Chat surface (strictly validated)." }
+      },
+      additionalProperties: false
+    }
+  },
+  {
+    name: "sync_codex_theme",
+    description:
+      "生成适配 OpenAI Codex 桌面端（codex-theme-v1，默认透明窗口）和 Codex CLI（.tmTheme）的配套主题。 / Generate matching Codex Desktop (codex-theme-v1) and Codex CLI (.tmTheme) themes from a local WE wallpaper.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        target: { type: "string", description: "Optional local wallpaper id or path." },
+        monitor: { type: "string", description: "Monitor key (default Monitor0)." },
+        variant: { type: "string", enum: ["auto", "dark", "light"], description: "Theme variant (default auto)." },
+        codeThemeId: {
+          type: "string",
+          description: `Built-in Codex codeThemeId or 'auto'. Valid: ${VALID_CODEX_CODE_THEMES.join(", ")}.`
+        },
+        contrast: { type: "integer", minimum: 0, maximum: 100, description: "Codex contrast slider 0..100 (default 50)." },
+        opaqueWindows: {
+          type: "boolean",
+          description: "false (default) enables translucent glass window so Wallpaper Engine desktop shines through."
+        },
+        writeCliTheme: { type: "boolean", description: "Write ~/.codex/themes/we-companion.tmTheme for Codex CLI (default true)." },
+        applyCliConfig: { type: "boolean", description: "Also set [tui] theme in ~/.codex/config.toml (default false)." },
+        dryRun: { type: "boolean", description: "If true, return the generated theme without writing files." }
       },
       additionalProperties: false
     }
@@ -793,6 +824,45 @@ export function createToolHandler(options = {}) {
           },
           performance: wp.performance,
           message: `已生成并写入风格联动配套主题插件 (${assets.provider})。请在 Antigravity 中点击 ${written.applyLink} 并点击 Apply 启用。`
+        };
+      }
+
+      case "sync_codex_theme": {
+        const monitorKey = args.monitor || "Monitor0";
+        const wp = resolveWallpaperTarget(env, args.target, monitorKey);
+        const styleProfile = getStyleProfileCached(wp, getBridgeState(statePath).visual);
+        if (args.dryRun) {
+          const desktopTheme = buildCodexDesktopTheme(styleProfile, args);
+          return {
+            status: "dry_run",
+            wallpaper: styleProfile.sourceWallpaper,
+            variant: desktopTheme.variant,
+            codeThemeId: desktopTheme.codeThemeId,
+            contrast: desktopTheme.contrast,
+            opaqueWindows: desktopTheme.opaqueWindows,
+            codexThemeString: desktopTheme.themeString,
+            codexThemePayload: desktopTheme.payload,
+            cliConfigSnippet: '[tui]\ntheme = "we-companion"'
+          };
+        }
+        const written = writeCodexThemes(options.codexHome, styleProfile, args);
+        return {
+          status: "synced",
+          wallpaper: styleProfile.sourceWallpaper,
+          variant: written.desktopTheme.variant,
+          codeThemeId: written.desktopTheme.codeThemeId,
+          contrast: written.desktopTheme.contrast,
+          opaqueWindows: written.desktopTheme.opaqueWindows,
+          contrastMetrics: written.desktopTheme.contrastMetrics,
+          codexThemeString: written.desktopTheme.themeString,
+          codexThemePayload: written.desktopTheme.payload,
+          filesWritten: written.filesWritten,
+          cliConfigUpdated: written.cliConfigUpdated,
+          cliConfigSnippet: written.cliConfigSnippet,
+          importSteps: {
+            desktop: "Settings > Appearance > Dark/Light Theme > Import -> paste codexThemeString",
+            cli: 'Run /theme in Codex CLI and pick we-companion (or add [tui] theme = "we-companion" to ~/.codex/config.toml)'
+          }
         };
       }
 

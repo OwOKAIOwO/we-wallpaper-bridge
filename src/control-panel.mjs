@@ -81,6 +81,13 @@ const HTML_UI = `<!doctype html>
   }
   .status.ok { border-color: rgba(74, 222, 128, 0.35); color: #bbf7d0; }
   .status.err { border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+  .codex-card { margin-top: 14px; }
+  .codex-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; align-items: end; }
+  textarea#codexThemeOut {
+    width: 100%; margin-top: 10px; background: rgba(10, 18, 36, 0.85); color: #dbe7ff;
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px;
+    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical;
+  }
 </style>
 </head>
 <body>
@@ -197,6 +204,42 @@ const HTML_UI = `<!doctype html>
     </section>
   </div>
 
+  <section class="card codex-card">
+    <h2 data-i18n="cardCodex"></h2>
+    <div class="codex-row">
+      <div class="row">
+        <div class="label"><span data-i18n="codexCodeTheme"></span></div>
+        <select id="codexCodeTheme" style="width:100%;max-width:none;">
+          <option value="auto" data-i18n="codexAuto"></option>
+          <option value="codex">codex</option>
+          <option value="tokyo-night">tokyo-night</option>
+          <option value="nord">nord</option>
+          <option value="catppuccin">catppuccin</option>
+          <option value="dracula">dracula</option>
+          <option value="rose-pine">rose-pine</option>
+          <option value="everforest">everforest</option>
+          <option value="gruvbox">gruvbox</option>
+          <option value="solarized">solarized</option>
+          <option value="github">github</option>
+          <option value="one">one</option>
+        </select>
+      </div>
+      <div class="row">
+        <div class="label"><span data-i18n="codexContrast"></span><span class="val" id="v_codexContrast">50</span></div>
+        <input id="codexContrast" type="range" min="0" max="100" step="1" value="50"/>
+      </div>
+      <div>
+        <label class="toggle"><span data-i18n="codexOpaque"></span><input id="codexOpaqueWindows" type="checkbox"/></label>
+        <label class="toggle"><span data-i18n="codexApplyCli"></span><input id="codexApplyCli" type="checkbox"/></label>
+      </div>
+    </div>
+    <div class="bar" style="margin-top:10px;">
+      <button id="codexSyncBtn" type="button" class="primary" data-i18n="codexSyncBtn"></button>
+      <button id="codexCopyBtn" type="button" data-i18n="codexCopyBtn"></button>
+    </div>
+    <textarea id="codexThemeOut" rows="3" readonly></textarea>
+  </section>
+
   <div id="status" class="status"></div>
 </div>
 <script>
@@ -251,7 +294,19 @@ const I18N = {
     loadFail: "加载失败：",
     resetting: "正在重置默认参数…",
     resetDone: "已恢复默认并重新同步。",
-    resetFail: "重置失败："
+    resetFail: "重置失败：",
+    cardCodex: "Codex Desktop / CLI 主题",
+    codexCodeTheme: "语法高亮基线 (codeThemeId)",
+    codexAuto: "自动匹配壁纸色相 (auto)",
+    codexContrast: "对比度 (contrast)",
+    codexOpaque: "不透明窗口 (opaqueWindows)",
+    codexApplyCli: "同时写入 config.toml 的 [tui] theme",
+    codexSyncBtn: "生成 Codex 主题",
+    codexCopyBtn: "复制 codex-theme-v1",
+    codexSynced: "已生成 Codex 主题：",
+    codexCopied: "已复制 codex-theme-v1 到剪贴板。",
+    codexCopyEmpty: "请先点击「生成 Codex 主题」。",
+    codexSyncFail: "Codex 主题生成失败："
   },
   en: {
     htmlLang: "en",
@@ -303,7 +358,19 @@ const I18N = {
     loadFail: "Load failed: ",
     resetting: "Resetting to defaults…",
     resetDone: "Defaults restored and re-synced.",
-    resetFail: "Reset failed: "
+    resetFail: "Reset failed: ",
+    cardCodex: "Codex Desktop / CLI Theme",
+    codexCodeTheme: "Syntax baseline (codeThemeId)",
+    codexAuto: "Auto-match wallpaper hue (auto)",
+    codexContrast: "Contrast (contrast)",
+    codexOpaque: "Opaque window (opaqueWindows)",
+    codexApplyCli: "Also set [tui] theme in config.toml",
+    codexSyncBtn: "Sync Codex Theme",
+    codexCopyBtn: "Copy codex-theme-v1",
+    codexSynced: "Codex theme ready: ",
+    codexCopied: "Copied codex-theme-v1 string to clipboard.",
+    codexCopyEmpty: "Generate a Codex theme first.",
+    codexSyncFail: "Codex sync failed: "
   }
 };
 
@@ -469,9 +536,52 @@ for (const btn of document.querySelectorAll("#langSeg button")) {
 }
 $("wallpaperSelect").addEventListener("change", () => { selectedTarget = $("wallpaperSelect").value; scheduleApply(); });
 for (const el of document.querySelectorAll("input, select")) {
-  if (el.id === "wallpaperSelect") continue;
+  if (el.id === "wallpaperSelect" || el.id.startsWith("codex")) continue;
   el.addEventListener(el.type === "range" ? "input" : "change", scheduleApply);
 }
+$("codexContrast").addEventListener("input", () => {
+  $("v_codexContrast").textContent = $("codexContrast").value;
+});
+$("codexSyncBtn").addEventListener("click", async () => {
+  $("codexSyncBtn").disabled = true;
+  setStatus(t().syncing);
+  try {
+    const res = await fetch("/api/codex/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target: $("wallpaperSelect").value || undefined,
+        codeThemeId: $("codexCodeTheme").value,
+        contrast: Number($("codexContrast").value),
+        opaqueWindows: $("codexOpaqueWindows").checked,
+        applyCliConfig: $("codexApplyCli").checked
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    $("codexThemeOut").value = data.codexThemeString || "";
+    setStatus(t().codexSynced + data.codeThemeId + " (" + data.variant + ")", "ok");
+  } catch (err) {
+    setStatus(t().codexSyncFail + err.message, "err");
+  } finally {
+    $("codexSyncBtn").disabled = false;
+  }
+});
+$("codexCopyBtn").addEventListener("click", async () => {
+  const txt = $("codexThemeOut").value;
+  if (!txt) {
+    setStatus(t().codexCopyEmpty, "err");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(txt);
+    setStatus(t().codexCopied, "ok");
+  } catch {
+    $("codexThemeOut").select();
+    document.execCommand("copy");
+    setStatus(t().codexCopied, "ok");
+  }
+});
 $("applyBtn").addEventListener("click", () => { clearTimeout(timer); applySettings(); });
 $("resetBtn").addEventListener("click", async () => {
   clearTimeout(timer);
@@ -537,6 +647,7 @@ export function createControlPanelServer(options = {}) {
     installDir: options.installDir,
     statePath: options.statePath,
     themeDir: options.themeDir,
+    codexHome: options.codexHome,
     encoder: options.encoder,
     disableSampling: options.disableSampling
   });
@@ -570,6 +681,30 @@ export function createControlPanelServer(options = {}) {
         });
       } catch (err) {
         sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (req.method === "POST" && urlPath === "/api/codex/sync") {
+      if (!isAllowedOrigin(req)) {
+        sendJson(res, 403, { error: "Forbidden origin" });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = await callTool("sync_codex_theme", {
+          target: typeof body.target === "string" && body.target.trim() ? body.target.trim() : undefined,
+          variant: body.variant,
+          codeThemeId: body.codeThemeId,
+          contrast: body.contrast,
+          opaqueWindows: typeof body.opaqueWindows === "boolean" ? body.opaqueWindows : false,
+          writeCliTheme: true,
+          applyCliConfig: Boolean(body.applyCliConfig)
+        });
+        sendJson(res, 200, result);
+      } catch (err) {
+        const code = err?.statusCode || 500;
+        sendJson(res, code, { error: err instanceof Error ? err.message : String(err) });
       }
       return;
     }
