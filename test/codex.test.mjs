@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import vm from "node:vm";
 import { installCodexPlugin } from "../scripts/install-codex-plugin.mjs";
 import {
   VALID_CODEX_CODE_THEMES,
@@ -241,6 +242,9 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
   const baseUrl = `http://${host}:${server.address().port}`;
   try {
     const html = await (await fetch(baseUrl + "/?client=codex")).text();
+    const inlineMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(inlineMatch, "web panel must contain inline script");
+    assert.doesNotThrow(() => new vm.Script(inlineMatch[1], { filename: "panel-inline.js" }), "inline script must parse cleanly");
     assert.equal(/<select\b/i.test(html), false, "web panel must use zero native <select> tags");
     assert.match(html, /\.topbar\s*\{[^}]*z-index:\s*100/s, ".topbar must stack above .preview-card");
     assert.match(html, /\.wp-pop\s*\{[^}]*z-index:\s*200/s, ".wp-pop must stack above .topbar siblings");

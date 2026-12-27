@@ -42,6 +42,7 @@ const I18N = {
     modeCompanion: "风格联动",
     cardOpacity: "输入框 / 打字框透明度",
     sidebarOpacity: "侧边栏透明度",
+    sidebarLimitHint: "注：Antigravity 原生主题不在侧边栏后方绘制壁纸，此滑块调节侧边栏与底色融合度；若想在侧边栏也显示壁纸，可在网页面板「通用应用」按需勾选 Antigravity。",
     homeOpacity: "首页壁纸透明度",
     chatOpacity: "对话背景透明度",
     chatColumnOpacity: "对话柔雾强度",
@@ -125,6 +126,7 @@ const I18N = {
     modeCompanion: "Style Companion",
     cardOpacity: "Composer / card opacity",
     sidebarOpacity: "Sidebar opacity",
+    sidebarLimitHint: "Note: Antigravity's native theme doesn't render wallpapers behind the sidebar; this adjusts sidebar tint blend. For wallpaper over the sidebar, opt in to Antigravity under Any App in the web panel.",
     homeOpacity: "Home wallpaper opacity",
     chatOpacity: "Chat background opacity",
     chatColumnOpacity: "Chat soft-veil opacity",
@@ -1026,6 +1028,7 @@ function buildShell() {
       el("div", { className: "row" }, [el("div", { className: "label" }, [bindText(el("span"), "previewSchemeLabel")]), modeSeg.wrap]),
       makeRange("cardOpacity", "cardOpacity", 0, 1, 0.01, true),
       makeRange("sidebarOpacity", "sidebarOpacity", 0, 1, 0.01, true),
+      bindText(el("div", { style: "font-size:10.5px;color:var(--fg-muted);margin-top:-3px;line-height:1.35;" }), "sidebarLimitHint"),
       makeRange("homeOpacity", "homeOpacity", 0.05, 1, 0.01, true),
       makeRange("chatOpacity", "chatOpacity", 0.05, 1, 0.01, true),
       makeRange("chatColumnOpacity", "chatColumnOpacity", 0, 1, 0.01, true)

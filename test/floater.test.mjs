@@ -88,8 +88,9 @@ test("windows-floater.ps1 parses cleanly under PowerShell (win32 only)", (t) => 
     "$raw = Get-Content -Raw $p",
     "$m = [regex]::Match($raw, \"(?s)\\`$win32Src = @'\\r?\\n(.*?)\\r?\\n'@\")",
     "if (-not $m.Success) { throw 'Missing win32Src block' }",
-    "Add-Type -TypeDefinition $m.Groups[1].Value",
-    "if ($null -eq [WeFloaterWin32].GetMethod('FocusWindowByTitleContains')) { throw 'Missing FocusWindowByTitleContains' }"
+    "Add-Type -TypeDefinition $m.Groups[1].Value -ReferencedAssemblies @('System.Windows.Forms','System.Drawing')",
+    "if ($null -eq [WeFloaterWin32].GetMethod('FocusWindowByTitleContains')) { throw 'Missing FocusWindowByTitleContains' }",
+    "if ($null -eq [WeLiquidPillForm].GetMethod('Redraw')) { throw 'Missing WeLiquidPillForm.Redraw' }"
   ].join("; ");
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", checkCmd], {
     stdio: "pipe",

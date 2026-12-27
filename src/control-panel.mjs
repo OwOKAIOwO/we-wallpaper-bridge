@@ -502,7 +502,7 @@ const HTML_UI = `<!doctype html>
           <button type="button" data-mode="exact_clone" data-i18n="modeClone"></button>
         </div>
         <div class="row"><div class="label"><span data-i18n="cardOpacity"></span><span class="val" id="v_cardOpacity"></span></div><input id="cardOpacity" type="range" min="0" max="1" step="0.01"/></div>
-        <div class="row"><div class="label"><span data-i18n="sidebarOpacity"></span><span class="val" id="v_sidebarOpacity"></span></div><input id="sidebarOpacity" type="range" min="0" max="1" step="0.01"/></div>
+        <div class="row"><div class="label"><span data-i18n="sidebarOpacity"></span><span class="val" id="v_sidebarOpacity"></span></div><input id="sidebarOpacity" type="range" min="0" max="1" step="0.01"/><div class="range-hint" data-i18n="sidebarLimitHint"></div></div>
         <div class="row"><div class="label"><span data-i18n="homeOpacity"></span><span class="val" id="v_homeOpacity"></span></div><input id="homeOpacity" type="range" min="0.05" max="1" step="0.01"/></div>
         <div class="row"><div class="label"><span data-i18n="chatOpacity"></span><span class="val" id="v_chatOpacity"></span></div><input id="chatOpacity" type="range" min="0.05" max="1" step="0.01"/></div>
         <div class="row"><div class="label"><span data-i18n="chatColumnOpacity"></span><span class="val" id="v_chatColumnOpacity"></span></div><input id="chatColumnOpacity" type="range" min="0" max="1" step="0.01"/></div>
@@ -570,7 +570,7 @@ const I18N = {
     tabHome: "首页", tabChat: "对话", resetBtn: "重置默认", applyBtn: "同步应用",
     mockGreeting: "今天想构建什么？", mockComposer: "输入任务…",
     cardMode: "模式与透明度", modeCompanion: "风格联动", modeClone: "一比一复刻",
-    cardOpacity: "输入框透明度", sidebarOpacity: "侧边栏透明度", homeOpacity: "首页透明度",
+    cardOpacity: "输入框透明度", sidebarOpacity: "侧边栏透明度", sidebarLimitHint: "注：Antigravity 原生主题不在侧边栏后方绘制壁纸，此滑块调节侧边栏与底色融合度；若想在侧边栏也显示壁纸，可在「通用应用」按需勾选 Antigravity。", homeOpacity: "首页透明度",
     chatOpacity: "对话背景透明度", chatColumnOpacity: "柔雾强度",
     cardMotion: "动效与对话布局", motionEnabled: "启用总动效", motionIntensity: "首页动效强度",
     chatBackgroundEnabled: "保留对话背景", chatMotionEnabled: "启用对话动效", chatMotionIntensity: "对话动效强度",
@@ -583,7 +583,7 @@ const I18N = {
     importedOk: "已导入壁纸：", matchedMotion: "，自动匹配动效：", importFail: "导入失败：", codexApplied: "已一键更新 Codex 实时背景动效与 CLI 主题（如需同步 Codex 窗口基础配色，已静默复制导入串，右键粘贴即可）。",
     codexAppliedNoClip: "已一键更新 Codex 实时背景动效与 CLI 主题。",
     tabApps: "通用应用", appsCardTargets: "叠加层目标应用（任意 Windows 应用）",
-    appsTargetHint: "选中的应用都会共用当前壁纸背景与动效叠加层（含 Gemini 桌面版、Codex 及任意窗口）。",
+    appsTargetHint: "按需勾选目标应用即可将实时壁纸与动效叠加到对应窗口上层（支持多个窗口同时显示；视频播放器/全屏游戏建议不勾选）。",
     appsPresetsLabel: "常用预设", appsAddBtn: "+ 添加", appsApplyBtn: "应用到所选应用",
     appsRefreshBtn: "刷新运行中窗口", appsRunningLabel: "当前正在运行的应用（点击添加/移除）",
     appsProcPh: "进程名（如 Gemini / Cursor）", appsTitlePh: "窗口标题关键词（可选）",
@@ -616,7 +616,7 @@ const I18N = {
     tabHome: "Home", tabChat: "Chat", resetBtn: "Reset", applyBtn: "Apply",
     mockGreeting: "What shall we build today?", mockComposer: "Type a task…",
     cardMode: "Mode & Opacity", modeCompanion: "Style Companion", modeClone: "1:1 Clone",
-    cardOpacity: "Composer opacity", sidebarOpacity: "Sidebar opacity", homeOpacity: "Home opacity",
+    cardOpacity: "Composer opacity", sidebarOpacity: "Sidebar opacity", sidebarLimitHint: "Note: Antigravity's native theme doesn't render wallpapers behind the sidebar; this adjusts sidebar tint blend. For wallpaper over the sidebar, opt in to Antigravity under Any App.", homeOpacity: "Home opacity",
     chatOpacity: "Chat opacity", chatColumnOpacity: "Soft-veil opacity",
     cardMotion: "Motion & Layout", motionEnabled: "Master motion", motionIntensity: "Home intensity",
     chatBackgroundEnabled: "Keep chat background", chatMotionEnabled: "Chat motion", chatMotionIntensity: "Chat intensity",
@@ -629,7 +629,7 @@ const I18N = {
     importedOk: "Imported wallpaper: ", matchedMotion: " | matched motion: ", importFail: "Import failed: ", codexApplied: "Updated Codex live overlay and CLI theme (base color string also copied to clipboard if needed).",
     codexAppliedNoClip: "Updated Codex live overlay and CLI theme.",
     tabApps: "Any App", appsCardTargets: "Overlay Target Apps (Any Windows App)",
-    appsTargetHint: "Attached apps share the live wallpaper & motion overlay (Codex, Gemini Desktop, or any window).",
+    appsTargetHint: "Check target apps on demand to layer live wallpaper & motion over each window (supports side-by-side windows; keep fullscreen games/video players unchecked).",
     appsPresetsLabel: "Quick presets", appsAddBtn: "+ Add", appsApplyBtn: "Apply to Selected Apps",
     appsRefreshBtn: "Refresh Running Apps", appsRunningLabel: "Running Windows (click to toggle)",
     appsProcPh: "Process name (e.g. Gemini)", appsTitlePh: "Title filter (optional)",
@@ -703,14 +703,14 @@ function setClient(c) {
 }
 
 function appKey(a) {
-  return String(a?.processName || "").trim().replace(/\.exe$/i, "").toLowerCase() + "|" + String(a?.titleContains || "").trim().toLowerCase();
+  return String(a?.processName || "").trim().replace(/\\.exe$/i, "").toLowerCase() + "|" + String(a?.titleContains || "").trim().toLowerCase();
 }
 function hasTargetApp(a) {
   const k = appKey(a);
   return targetApps.some((item) => appKey(item) === k);
 }
 function toggleTargetApp(a) {
-  const proc = String(a?.processName || "").trim().replace(/\.exe$/i, "");
+  const proc = String(a?.processName || "").trim().replace(/\\.exe$/i, "");
   if (!proc) return;
   const k = appKey({ processName: proc, titleContains: a.titleContains || "" });
   if (targetApps.some((item) => appKey(item) === k)) {
@@ -1033,7 +1033,7 @@ $("importFileInput").addEventListener("change", async () => {
     const res = await fetch("/api/wallpapers/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filename: file.name, title: file.name.replace(/\.[^.]+$/, ""), dataBase64: b64 })
+      body: JSON.stringify({ filename: file.name, title: file.name.replace(/\\.[^.]+$/, ""), dataBase64: b64 })
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
@@ -1117,7 +1117,7 @@ $("resetBtn").addEventListener("click", async () => {
   if (res.ok) { fillForm(data); await requestPreview(); setStatus(t().synced, "ok"); }
 });
 $("addCustomAppBtn").addEventListener("click", () => {
-  const proc = $("customProcInput").value.trim().replace(/\.exe$/i, "");
+  const proc = $("customProcInput").value.trim().replace(/\\.exe$/i, "");
   if (!proc) return;
   const titleContains = $("customTitleInput").value.trim();
   const next = { processName: proc, titleContains, label: proc };
@@ -1178,7 +1178,7 @@ $("syncAgentsBtn").addEventListener("click", async () => {
       const r = data.results?.[id] || {};
       return id + ": " + (r.status || "ok") + (r.filesWritten?.length ? " (" + r.filesWritten.join(", ") + ")" : "");
     });
-    $("agentsResult").textContent = lines.join("\n");
+    $("agentsResult").textContent = lines.join("\\n");
     setStatus(t().agentsSynced + (data.targets || []).join(", "), "ok");
   } catch (err) {
     setStatus(t().errPrefix + err.message, "err");

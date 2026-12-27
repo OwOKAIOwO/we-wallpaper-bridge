@@ -51,8 +51,13 @@ if ($isZh) {
 
 $win32Src = @'
 using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Windows.Forms;
 
 public static class WeFloaterWin32 {
   delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -64,6 +69,17 @@ public static class WeFloaterWin32 {
   const uint SWP_NOMOVE = 0x0002;
   const uint SWP_NOSIZE = 0x0001;
 
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int x, y; }
+  [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int cx, cy; }
+  [StructLayout(LayoutKind.Sequential, Pack = 1)]
+  public struct BLENDFUNCTION {
+    public byte BlendOp;
+    public byte BlendFlags;
+    public byte SourceConstantAlpha;
+    public byte AlphaFormat;
+  }
+
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
   [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
@@ -73,6 +89,17 @@ public static class WeFloaterWin32 {
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hWnd);
   [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+  [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+  [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+  [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr hDC);
+  [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr hDC);
+  [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObj);
+  [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr hObj);
+
+  public static void EnableDpi() {
+    try { SetProcessDPIAware(); } catch { }
+  }
 
   public static bool FocusWindowByTitleContains(string needle, IntPtr excludeHwnd) {
     if (string.IsNullOrEmpty(needle)) return false;
@@ -99,8 +126,188 @@ public static class WeFloaterWin32 {
     return true;
   }
 }
+
+public class WeLiquidPillForm : Form {
+  const int WS_POPUP = unchecked((int)0x80000000);
+  const int WS_EX_LAYERED = 0x00080000;
+  const int WS_EX_TOOLWINDOW = 0x00000080;
+  const int WS_EX_TOPMOST = 0x00000008;
+  const int ULW_ALPHA = 2;
+  const byte AC_SRC_OVER = 0;
+  const byte AC_SRC_ALPHA = 1;
+
+  readonly float dpiScale;
+  string pillText = "WE Panel";
+  bool hovered = false;
+
+  public WeLiquidPillForm(string label) {
+    pillText = string.IsNullOrEmpty(label) ? "WE Panel" : label;
+    using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) {
+      dpiScale = Math.Max(1.0f, Math.Min(3.0f, g.DpiX / 96.0f));
+    }
+    FormBorderStyle = FormBorderStyle.None;
+    ShowInTaskbar = false;
+    TopMost = true;
+    StartPosition = FormStartPosition.Manual;
+    Cursor = Cursors.Hand;
+    Size = new Size((int)Math.Round(128 * dpiScale), (int)Math.Round(46 * dpiScale));
+    MouseEnter += delegate { hovered = true; Redraw(); };
+    MouseLeave += delegate { hovered = false; Redraw(); };
+    LocationChanged += delegate { if (IsHandleCreated && Visible) Redraw(); };
+    Shown += delegate { Redraw(); };
+  }
+
+  protected override bool ShowWithoutActivation { get { return true; } }
+
+  protected override CreateParams CreateParams {
+    get {
+      CreateParams cp = base.CreateParams;
+      cp.Style = WS_POPUP;
+      cp.ExStyle = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST;
+      return cp;
+    }
+  }
+
+  static GraphicsPath RoundedRect(float x, float y, float w, float h, float r) {
+    float d = Math.Min(Math.Min(w, h), r * 2f);
+    GraphicsPath p = new GraphicsPath();
+    p.AddArc(x, y, d, d, 180, 90);
+    p.AddArc(x + w - d, y, d, d, 270, 90);
+    p.AddArc(x + w - d, y + h - d, d, d, 0, 90);
+    p.AddArc(x, y + h - d, d, d, 90, 90);
+    p.CloseFigure();
+    return p;
+  }
+
+  public void SetLabel(string label) {
+    pillText = string.IsNullOrEmpty(label) ? "WE Panel" : label;
+    if (IsHandleCreated) Redraw();
+  }
+
+  public void Redraw() {
+    if (!IsHandleCreated) return;
+    int w = Width;
+    int h = Height;
+    if (w < 8 || h < 8) return;
+    float s = dpiScale;
+    float pad = 5f * s;
+    float px = pad;
+    float py = 3.5f * s;
+    float pw = w - pad * 2f;
+    float ph = h - pad * 2f;
+    float pr = ph * 0.5f;
+
+    using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb)) {
+      using (Graphics g = Graphics.FromImage(bmp)) {
+        g.Clear(Color.Transparent);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        g.CompositingQuality = CompositingQuality.HighQuality;
+        g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+
+        for (int i = 3; i >= 1; i--) {
+          float spread = i * 1.4f * s;
+          int sa = hovered ? 16 : 12;
+          using (GraphicsPath sp = RoundedRect(px - spread * 0.5f, py + 1.8f * s - spread * 0.25f, pw + spread, ph + spread * 0.7f, pr + spread * 0.5f))
+          using (SolidBrush sb = new SolidBrush(Color.FromArgb(sa, 3, 7, 20))) {
+            g.FillPath(sb, sp);
+          }
+        }
+
+        using (GraphicsPath body = RoundedRect(px, py, pw, ph, pr)) {
+          using (LinearGradientBrush grad = new LinearGradientBrush(
+            new RectangleF(px, py, pw, ph),
+            Color.FromArgb(hovered ? 236 : 214, 22, 34, 66),
+            Color.FromArgb(hovered ? 232 : 206, 36, 54, 102),
+            24f
+          )) {
+            g.FillPath(grad, body);
+          }
+
+          Region saved = g.Clip;
+          g.SetClip(body);
+          using (LinearGradientBrush sheen = new LinearGradientBrush(
+            new RectangleF(px, py, pw, ph * 0.58f),
+            Color.FromArgb(hovered ? 96 : 78, 255, 255, 255),
+            Color.FromArgb(4, 255, 255, 255),
+            90f
+          )) {
+            g.FillRectangle(sheen, px, py, pw, ph * 0.54f);
+          }
+          using (Pen caustic = new Pen(Color.FromArgb(60, 175, 218, 255), 1.1f * s)) {
+            g.DrawArc(caustic, px + 8f * s, py + ph - 11f * s, pw - 16f * s, 9f * s, 0, 180);
+          }
+          g.Clip = saved;
+
+          using (Pen rim = new Pen(Color.FromArgb(hovered ? 230 : 186, 192, 224, 255), 1.15f * s)) {
+            g.DrawPath(rim, body);
+          }
+        }
+
+        float orbSize = 14f * s;
+        float orbX = px + 11f * s;
+        float orbY = py + (ph - orbSize) * 0.5f;
+        using (GraphicsPath haloPath = new GraphicsPath()) {
+          haloPath.AddEllipse(orbX - 3.5f * s, orbY - 3.5f * s, orbSize + 7f * s, orbSize + 7f * s);
+          using (PathGradientBrush pgb = new PathGradientBrush(haloPath)) {
+            pgb.CenterColor = Color.FromArgb(120, 139, 92, 246);
+            pgb.SurroundColors = new Color[] { Color.FromArgb(0, 139, 92, 246) };
+            g.FillPath(pgb, haloPath);
+          }
+        }
+        using (LinearGradientBrush orb = new LinearGradientBrush(
+          new RectangleF(orbX, orbY, orbSize, orbSize),
+          Color.FromArgb(255, 96, 186, 255),
+          Color.FromArgb(255, 167, 139, 250),
+          45f
+        )) {
+          g.FillEllipse(orb, orbX, orbY, orbSize, orbSize);
+        }
+        using (SolidBrush spec = new SolidBrush(Color.FromArgb(215, 255, 255, 255))) {
+          g.FillEllipse(spec, orbX + 3f * s, orbY + 2.3f * s, 4.2f * s, 3f * s);
+        }
+
+        using (Font font = new Font("Segoe UI", 9.2f, FontStyle.Bold, GraphicsUnit.Point))
+        using (SolidBrush tb = new SolidBrush(Color.FromArgb(255, 242, 246, 255)))
+        using (StringFormat sf = new StringFormat()) {
+          sf.LineAlignment = StringAlignment.Center;
+          sf.Alignment = StringAlignment.Near;
+          sf.Trimming = StringTrimming.EllipsisCharacter;
+          sf.FormatFlags = StringFormatFlags.NoWrap;
+          RectangleF tr = new RectangleF(orbX + orbSize + 7f * s, py - 0.5f * s, pw - (orbSize + 24f * s), ph);
+          g.DrawString(pillText, font, tb, tr, sf);
+        }
+      }
+
+      IntPtr screenDc = WeFloaterWin32.GetDC(IntPtr.Zero);
+      IntPtr memDc = WeFloaterWin32.CreateCompatibleDC(screenDc);
+      IntPtr hBmp = IntPtr.Zero;
+      IntPtr oldBmp = IntPtr.Zero;
+      try {
+        hBmp = bmp.GetHbitmap(Color.FromArgb(0));
+        oldBmp = WeFloaterWin32.SelectObject(memDc, hBmp);
+        WeFloaterWin32.SIZE size = new WeFloaterWin32.SIZE { cx = w, cy = h };
+        WeFloaterWin32.POINT ptSrc = new WeFloaterWin32.POINT { x = 0, y = 0 };
+        WeFloaterWin32.POINT ptDst = new WeFloaterWin32.POINT { x = Left, y = Top };
+        WeFloaterWin32.BLENDFUNCTION blend = new WeFloaterWin32.BLENDFUNCTION {
+          BlendOp = AC_SRC_OVER,
+          BlendFlags = 0,
+          SourceConstantAlpha = 255,
+          AlphaFormat = AC_SRC_ALPHA
+        };
+        WeFloaterWin32.UpdateLayeredWindow(Handle, screenDc, ref ptDst, ref size, memDc, ref ptSrc, 0, ref blend, ULW_ALPHA);
+      } finally {
+        if (oldBmp != IntPtr.Zero) WeFloaterWin32.SelectObject(memDc, oldBmp);
+        if (hBmp != IntPtr.Zero) WeFloaterWin32.DeleteObject(hBmp);
+        WeFloaterWin32.DeleteDC(memDc);
+        WeFloaterWin32.ReleaseDC(IntPtr.Zero, screenDc);
+      }
+    }
+  }
+}
 '@
-Add-Type -TypeDefinition $win32Src
+Add-Type -TypeDefinition $win32Src -ReferencedAssemblies @("System.Windows.Forms", "System.Drawing")
+[WeFloaterWin32]::EnableDpi()
 $script:lastLaunchUtc = [DateTime]::MinValue
 
 function Open-PanelWindow([string]$url) {
@@ -237,92 +444,8 @@ if ($LaunchCodex) {
 
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
-$form = New-Object System.Windows.Forms.Form
-$form.Width = 114
-$form.Height = 36
-$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
-$form.TopMost = $true
-$form.ShowInTaskbar = $false
-$form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+$form = New-Object WeLiquidPillForm($L_PILL)
 $form.Location = Get-InitialPosition $form.Width $form.Height
-$form.Region = New-Object System.Drawing.Region (New-RoundedRectPath 0 0 $form.Width $form.Height 17)
-$form.BackColor = [System.Drawing.Color]::FromArgb(18, 29, 56)
-$form.Opacity = 0.90
-$form.Cursor = [System.Windows.Forms.Cursors]::Hand
-$script:hovered = $false
-
-$form.Add_MouseEnter({
-  $script:hovered = $true
-  $form.Opacity = 0.98
-  $form.Invalidate()
-})
-$form.Add_MouseLeave({
-  $script:hovered = $false
-  $form.Opacity = 0.90
-  $form.Invalidate()
-})
-
-$form.Add_Paint({
-  param($sender, $e)
-  $g = $e.Graphics
-  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-  $w = $sender.Width
-  $h = $sender.Height
-  $rect = New-Object System.Drawing.Rectangle(0, 0, $w, $h)
-  # Base translucent indigo liquid-glass gradient
-  $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-    $rect,
-    [System.Drawing.Color]::FromArgb(255, 18, 29, 56),
-    [System.Drawing.Color]::FromArgb(255, 34, 52, 98),
-    20
-  )
-  $g.FillRectangle($grad, $rect)
-  # Curved upper-half specular glass sheen
-  $sheenH = [int]($h * 0.5)
-  $sheenRect = New-Object System.Drawing.Rectangle(2, 1, ($w - 4), $sheenH)
-  $sheenPath = New-RoundedRectPath 2 1 ($w - 4) ($sheenH + 6) 15
-  $sheenGrad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-    $sheenRect,
-    [System.Drawing.Color]::FromArgb($(if ($script:hovered) { 104 } else { 82 }), 255, 255, 255),
-    [System.Drawing.Color]::FromArgb(6, 255, 255, 255),
-    90
-  )
-  $savedClip = $g.Clip
-  $g.SetClip((New-Object System.Drawing.Rectangle(0, 0, $w, $sheenH)))
-  $g.FillPath($sheenGrad, $sheenPath)
-  $g.Clip = $savedClip
-  # Inner bottom caustic highlight
-  $causticPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(46, 165, 210, 255), 1.2)
-  $g.DrawArc($causticPen, 10, ($h - 14), ($w - 20), 11, 0, 180)
-  # Luminous liquid-glass outer rim
-  $rimAlpha = if ($script:hovered) { 215 } else { 175 }
-  $rimColor = if ($script:hovered) {
-    [System.Drawing.Color]::FromArgb($rimAlpha, 195, 224, 255)
-  } else {
-    [System.Drawing.Color]::FromArgb($rimAlpha, 140, 188, 255)
-  }
-  $pen = New-Object System.Drawing.Pen($rimColor, 1.5)
-  $borderPath = New-RoundedRectPath 1 1 ($w - 2) ($h - 2) 16
-  $g.DrawPath($pen, $borderPath)
-  # Glowing dual-ring cyan-blue / lavender orb
-  $haloBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(95, 139, 92, 246))
-  $g.FillEllipse($haloBrush, 10, 9, 17, 17)
-  $orbGrad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-    (New-Object System.Drawing.Rectangle(12, 11, 13, 13)),
-    [System.Drawing.Color]::FromArgb(255, 96, 186, 255),
-    [System.Drawing.Color]::FromArgb(255, 167, 139, 250),
-    45
-  )
-  $g.FillEllipse($orbGrad, 12, 11, 13, 13)
-  $specDot = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(185, 255, 255, 255))
-  $g.FillEllipse($specDot, 15, 13, 4, 3)
-  # Crisp pill label
-  $font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
-  $txtBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 238, 244, 255))
-  $g.DrawString($L_PILL, $font, $txtBrush, 32, 9)
-  $txtBrush.Dispose(); $font.Dispose(); $specDot.Dispose(); $orbGrad.Dispose(); $haloBrush.Dispose()
-  $borderPath.Dispose(); $pen.Dispose(); $causticPen.Dispose(); $sheenGrad.Dispose(); $sheenPath.Dispose(); $grad.Dispose()
-})
 
 $tray = New-Object System.Windows.Forms.NotifyIcon
 $tray.Icon = New-TrayIcon

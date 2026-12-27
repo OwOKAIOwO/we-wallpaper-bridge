@@ -54,71 +54,57 @@ namespace WeWallpaperBridge {
     public int colorIdx;
   }
 
-  public class CodexOverlayForm : Form {
-    [StructLayout(LayoutKind.Sequential)]
-    struct RECT { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)]
-    struct POINT { public int x, y; }
-    [StructLayout(LayoutKind.Sequential)]
-    struct SIZE { public int cx, cy; }
+  internal static class OverlayNative {
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] public struct SIZE { public int cx, cy; }
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    struct BLENDFUNCTION {
+    public struct BLENDFUNCTION {
       public byte BlendOp;
       public byte BlendFlags;
       public byte SourceConstantAlpha;
       public byte AlphaFormat;
     }
 
-    const int WS_POPUP = unchecked((int)0x80000000);
-    const int WS_EX_TOPMOST = 0x00000008;
-    const int WS_EX_TRANSPARENT = 0x00000020;
-    const int WS_EX_TOOLWINDOW = 0x00000080;
-    const int WS_EX_LAYERED = 0x00080000;
-    const int WS_EX_NOACTIVATE = 0x08000000;
-    const int GWL_EXSTYLE = -20;
-    const uint GW_HWNDPREV = 3;
-    const uint SWP_NOSIZE = 0x0001;
-    const uint SWP_NOMOVE = 0x0002;
-    const uint SWP_NOACTIVATE = 0x0010;
-    const uint SWP_SHOWWINDOW = 0x0040;
-    const uint SWP_HIDEWINDOW = 0x0080;
-    const byte AC_SRC_OVER = 0;
-    const byte AC_SRC_ALPHA = 1;
-    const int ULW_ALPHA = 2;
+    public const int WS_POPUP = unchecked((int)0x80000000);
+    public const int WS_EX_TOPMOST = 0x00000008;
+    public const int WS_EX_TRANSPARENT = 0x00000020;
+    public const int WS_EX_TOOLWINDOW = 0x00000080;
+    public const int WS_EX_LAYERED = 0x00080000;
+    public const int WS_EX_NOACTIVATE = 0x08000000;
+    public const int GWL_EXSTYLE = -20;
+    public const uint GW_HWNDPREV = 3;
+    public const uint SWP_NOSIZE = 0x0001;
+    public const uint SWP_NOMOVE = 0x0002;
+    public const uint SWP_NOACTIVATE = 0x0010;
+    public const uint SWP_SHOWWINDOW = 0x0040;
+    public const uint SWP_HIDEWINDOW = 0x0080;
+    public const byte AC_SRC_OVER = 0;
+    public const byte AC_SRC_ALPHA = 1;
+    public const int ULW_ALPHA = 2;
 
-    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
-    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
-    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hWnd);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
-    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
-    [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
-    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
-    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
-    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hDC);
-    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hDC);
-    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObj);
-    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObj);
+    [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+    [DllImport("user32.dll")] public static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pprSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
+    [DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+    [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr hDC);
+    [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr hDC);
+    [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObj);
+    [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr hObj);
+  }
 
-    readonly string configPath;
-    readonly Timer timer;
-    readonly JavaScriptSerializer serializer = new JavaScriptSerializer();
-    readonly List<Particle> particles = new List<Particle>();
-    readonly Random rng = new Random(4219);
-    readonly Stopwatch clock = Stopwatch.StartNew();
-
-    OverlayConfig cfg = new OverlayConfig();
-    DateTime lastConfigWrite = DateTime.MinValue;
-    DateTime lastProcessScan = DateTime.MinValue;
-    IntPtr targetHwnd = IntPtr.Zero;
-    Color[] accentColors = new Color[] { Color.FromArgb(110, 162, 255), Color.FromArgb(155, 135, 245), Color.FromArgb(56, 189, 248) };
-    Color[] paletteColors = new Color[] { Color.FromArgb(18, 33, 61), Color.FromArgb(36, 67, 122), Color.FromArgb(12, 20, 40) };
-
+  internal class OverlaySurfaceForm : Form {
+    public readonly IntPtr TargetHwnd;
     string cachedImagePath = "";
     double cachedOpacity = -1;
     double cachedMask = -1;
@@ -129,18 +115,13 @@ namespace WeWallpaperBridge {
     bool staticFrameRendered = false;
     bool isShown = false;
 
-    public CodexOverlayForm(string configFile) {
-      configPath = configFile;
+    public OverlaySurfaceForm(IntPtr targetHwnd) {
+      TargetHwnd = targetHwnd;
       FormBorderStyle = FormBorderStyle.None;
       ShowInTaskbar = false;
       StartPosition = FormStartPosition.Manual;
       Bounds = new Rectangle(0, 0, 10, 10);
-      InitParticles();
-      ReloadConfig(true);
-      timer = new Timer();
-      timer.Interval = 45;
-      timer.Tick += OnTick;
-      timer.Start();
+      var _ = Handle;
     }
 
     protected override bool ShowWithoutActivation { get { return true; } }
@@ -148,213 +129,20 @@ namespace WeWallpaperBridge {
     protected override CreateParams CreateParams {
       get {
         CreateParams cp = base.CreateParams;
-        cp.Style = WS_POPUP;
-        cp.ExStyle = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+        cp.Style = OverlayNative.WS_POPUP;
+        cp.ExStyle = OverlayNative.WS_EX_LAYERED | OverlayNative.WS_EX_TRANSPARENT | OverlayNative.WS_EX_NOACTIVATE | OverlayNative.WS_EX_TOOLWINDOW;
         return cp;
       }
     }
 
-    void InitParticles() {
-      particles.Clear();
-      for (int i = 0; i < 36; i++) {
-        particles.Add(new Particle {
-          x = (float)rng.NextDouble(),
-          y = (float)rng.NextDouble(),
-          r = 10f + (float)rng.NextDouble() * 34f,
-          vx = (float)(rng.NextDouble() - 0.5) * 0.018f,
-          vy = -0.012f - (float)rng.NextDouble() * 0.028f,
-          phase = (float)(rng.NextDouble() * Math.PI * 2.0),
-          colorIdx = i
-        });
-      }
-    }
-
-    static Color ParseHex(string hex, Color fallback) {
-      if (string.IsNullOrEmpty(hex)) return fallback;
-      string s = hex.Trim().TrimStart('#');
-      if (s.Length >= 6) {
-        try {
-          int r = Convert.ToInt32(s.Substring(0, 2), 16);
-          int g = Convert.ToInt32(s.Substring(2, 2), 16);
-          int b = Convert.ToInt32(s.Substring(4, 2), 16);
-          return Color.FromArgb(255, r, g, b);
-        } catch { }
-      }
-      return fallback;
-    }
-
-    void ReloadConfig(bool force) {
-      if (string.IsNullOrEmpty(configPath) || !File.Exists(configPath)) return;
-      try {
-        DateTime wt = File.GetLastWriteTimeUtc(configPath);
-        if (!force && wt == lastConfigWrite) return;
-        lastConfigWrite = wt;
-        string json = File.ReadAllText(configPath);
-        OverlayConfig parsed = serializer.Deserialize<OverlayConfig>(json);
-        if (parsed == null) return;
-        cfg = parsed;
-        if (cfg.accents != null && cfg.accents.Length > 0) {
-          Color[] next = new Color[cfg.accents.Length];
-          for (int i = 0; i < cfg.accents.Length; i++) next[i] = ParseHex(cfg.accents[i], Color.FromArgb(110, 162, 255));
-          accentColors = next;
-        }
-        if (cfg.palette != null && cfg.palette.Length > 0) {
-          Color[] next = new Color[cfg.palette.Length];
-          for (int i = 0; i < cfg.palette.Length; i++) next[i] = ParseHex(cfg.palette[i], Color.FromArgb(18, 33, 61));
-          paletteColors = next;
-        }
-        staticFrameRendered = false;
-      } catch { }
-    }
-
-    TargetApp[] GetEffectiveTargets() {
-      if (cfg.targetApps != null && cfg.targetApps.Length > 0) return cfg.targetApps;
-      return new TargetApp[] {
-        new TargetApp { processName = "Codex", titleContains = "", label = "Codex" },
-        new TargetApp { processName = "ChatGPT", titleContains = "", label = "Codex / ChatGPT" },
-        new TargetApp { processName = "Gemini", titleContains = "", label = "Gemini Desktop" }
-      };
-    }
-
-    static string NormalizeProcName(string name) {
-      if (string.IsNullOrEmpty(name)) return "";
-      string s = name.Trim();
-      if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - 4);
-      return s;
-    }
-
-    static string ReadWindowTitle(IntPtr hWnd) {
-      int len = GetWindowTextLength(hWnd);
-      if (len <= 0) return "";
-      StringBuilder sb = new StringBuilder(len + 1);
-      GetWindowText(hWnd, sb, sb.Capacity);
-      return sb.ToString();
-    }
-
-    bool WindowMatchesTargets(IntPtr hWnd, TargetApp[] targets) {
-      if (hWnd == IntPtr.Zero || hWnd == Handle || !IsWindowVisible(hWnd) || IsIconic(hWnd)) return false;
-      RECT r;
-      if (!GetWindowRect(hWnd, out r) || (r.Right - r.Left) < 240 || (r.Bottom - r.Top) < 180) return false;
-      string title = ReadWindowTitle(hWnd);
-      if (title.IndexOf("WE Wallpaper Bridge", StringComparison.OrdinalIgnoreCase) >= 0) return false;
-      uint pid;
-      GetWindowThreadProcessId(hWnd, out pid);
-      if (pid == 0) return false;
-      string procName = "";
-      try {
-        using (Process p = Process.GetProcessById((int)pid)) {
-          procName = p.ProcessName ?? "";
-        }
-      } catch {
-        return false;
-      }
-      foreach (TargetApp t in targets) {
-        if (t == null) continue;
-        string wantProc = NormalizeProcName(t.processName);
-        if (string.IsNullOrEmpty(wantProc)) continue;
-        if (!string.Equals(procName, wantProc, StringComparison.OrdinalIgnoreCase)) continue;
-        if (!string.IsNullOrEmpty(t.titleContains) &&
-            title.IndexOf(t.titleContains, StringComparison.OrdinalIgnoreCase) < 0) {
-          continue;
-        }
-        return true;
-      }
-      return false;
-    }
-
-    // shortcut: single overlay tracks active or most-recently-focused matching target app to keep CPU <2%.
-    IntPtr FindTargetWindow() {
-      TargetApp[] targets = GetEffectiveTargets();
-      IntPtr fg = GetForegroundWindow();
-      if (fg != IntPtr.Zero && WindowMatchesTargets(fg, targets)) {
-        targetHwnd = fg;
-        return fg;
-      }
-      if (targetHwnd != IntPtr.Zero && WindowMatchesTargets(targetHwnd, targets)) {
-        return targetHwnd;
-      }
-      if ((DateTime.UtcNow - lastProcessScan).TotalMilliseconds < 650) {
-        targetHwnd = IntPtr.Zero;
-        return IntPtr.Zero;
-      }
-      lastProcessScan = DateTime.UtcNow;
-      IntPtr found = IntPtr.Zero;
-      try {
-        foreach (TargetApp t in targets) {
-          if (t == null) continue;
-          string wantProc = NormalizeProcName(t.processName);
-          if (string.IsNullOrEmpty(wantProc)) continue;
-          Process[] procs = Process.GetProcessesByName(wantProc);
-          foreach (Process p in procs) {
-            try {
-              IntPtr h = p.MainWindowHandle;
-              if (WindowMatchesTargets(h, targets)) {
-                found = h;
-                break;
-              }
-            } catch { }
-            finally { p.Dispose(); }
-          }
-          if (found != IntPtr.Zero) break;
-        }
-      } catch { }
-      targetHwnd = found;
-      return found;
-    }
-
-    void HideOverlay() {
-      if (isShown && IsHandleCreated) {
-        SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_HIDEWINDOW);
-        isShown = false;
-      }
-    }
-
-    void EnsureBackdropCache(int w, int h) {
-      double op = Math.Max(0.0, Math.Min(0.45, cfg.wallpaperOpacity));
-      double mask = Math.Max(0.0, Math.Min(0.90, cfg.centerMask));
-      string imgPath = cfg.imagePath ?? "";
-      if (cachedBackdrop != null && cachedW == w && cachedH == h && cachedImagePath == imgPath && Math.Abs(cachedOpacity - op) < 0.001 && Math.Abs(cachedMask - mask) < 0.001) {
-        return;
-      }
-      if (cachedBackdrop != null) { cachedBackdrop.Dispose(); cachedBackdrop = null; }
-      if (frameBmp != null && (frameBmp.Width != w || frameBmp.Height != h)) { frameBmp.Dispose(); frameBmp = null; }
-      cachedImagePath = imgPath;
-      cachedOpacity = op;
-      cachedMask = mask;
-      cachedW = w;
-      cachedH = h;
+    public void InvalidateStatic() {
       staticFrameRendered = false;
+    }
 
-      if (op <= 0.005 || string.IsNullOrEmpty(imgPath) || !File.Exists(imgPath)) return;
-
-      try {
-        byte[] raw = File.ReadAllBytes(imgPath);
-        using (MemoryStream ms = new MemoryStream(raw))
-        using (Image src = Image.FromStream(ms)) {
-          Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
-          using (Graphics g = Graphics.FromImage(bmp)) {
-            g.Clear(Color.Transparent);
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float scale = Math.Max((float)w / src.Width, (float)h / src.Height);
-            float dw = src.Width * scale;
-            float dh = src.Height * scale;
-            float dx = (w - dw) * 0.5f;
-            float dy = (h - dh) * 0.5f;
-            ColorMatrix cm = new ColorMatrix();
-            cm.Matrix33 = (float)op;
-            using (ImageAttributes attr = new ImageAttributes()) {
-              attr.SetColorMatrix(cm, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
-              g.DrawImage(src, new Rectangle((int)dx, (int)dy, (int)Math.Ceiling(dw), (int)Math.Ceiling(dh)), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, attr);
-            }
-          }
-          if (mask > 0.01) {
-            ApplyCenterMaskPremultiplied(bmp, (float)mask);
-          }
-          cachedBackdrop = bmp;
-        }
-      } catch {
-        cachedBackdrop = null;
+    public void HideSurface() {
+      if (isShown && IsHandleCreated) {
+        OverlayNative.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_HIDEWINDOW);
+        isShown = false;
       }
     }
 
@@ -393,6 +181,47 @@ namespace WeWallpaperBridge {
       }
     }
 
+    void EnsureBackdrop(int w, int h, Image sharedSrc, string imgPath, double op, double mask) {
+      if (cachedBackdrop != null && cachedW == w && cachedH == h && cachedImagePath == imgPath && Math.Abs(cachedOpacity - op) < 0.001 && Math.Abs(cachedMask - mask) < 0.001) {
+        return;
+      }
+      if (cachedBackdrop != null) { cachedBackdrop.Dispose(); cachedBackdrop = null; }
+      if (frameBmp != null && (frameBmp.Width != w || frameBmp.Height != h)) { frameBmp.Dispose(); frameBmp = null; }
+      cachedImagePath = imgPath;
+      cachedOpacity = op;
+      cachedMask = mask;
+      cachedW = w;
+      cachedH = h;
+      staticFrameRendered = false;
+
+      if (op <= 0.005 || sharedSrc == null) return;
+      try {
+        Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
+        using (Graphics g = Graphics.FromImage(bmp)) {
+          g.Clear(Color.Transparent);
+          g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+          g.SmoothingMode = SmoothingMode.AntiAlias;
+          float scale = Math.Max((float)w / sharedSrc.Width, (float)h / sharedSrc.Height);
+          float dw = sharedSrc.Width * scale;
+          float dh = sharedSrc.Height * scale;
+          float dx = (w - dw) * 0.5f;
+          float dy = (h - dh) * 0.5f;
+          ColorMatrix cm = new ColorMatrix();
+          cm.Matrix33 = (float)op;
+          using (ImageAttributes attr = new ImageAttributes()) {
+            attr.SetColorMatrix(cm, ColorMatrixFlag.Default, ColorAdjustType.Bitmap);
+            g.DrawImage(sharedSrc, new Rectangle((int)dx, (int)dy, (int)Math.Ceiling(dw), (int)Math.Ceiling(dh)), 0, 0, sharedSrc.Width, sharedSrc.Height, GraphicsUnit.Pixel, attr);
+          }
+        }
+        if (mask > 0.01) {
+          ApplyCenterMaskPremultiplied(bmp, (float)mask);
+        }
+        cachedBackdrop = bmp;
+      } catch {
+        cachedBackdrop = null;
+      }
+    }
+
     static void DrawGlowOrb(Graphics g, float cx, float cy, float radius, Color color, int alpha) {
       if (alpha <= 1 || radius < 2f) return;
       using (GraphicsPath path = new GraphicsPath()) {
@@ -405,13 +234,65 @@ namespace WeWallpaperBridge {
       }
     }
 
-    void RenderFrame(int w, int h, int winX, int winY) {
+    void PushBitmap(Bitmap bmp, int x, int y) {
+      IntPtr screenDc = OverlayNative.GetDC(IntPtr.Zero);
+      IntPtr memDc = OverlayNative.CreateCompatibleDC(screenDc);
+      IntPtr hBmp = IntPtr.Zero;
+      IntPtr oldBmp = IntPtr.Zero;
+      try {
+        hBmp = bmp.GetHbitmap(Color.FromArgb(0));
+        oldBmp = OverlayNative.SelectObject(memDc, hBmp);
+        OverlayNative.SIZE size = new OverlayNative.SIZE { cx = bmp.Width, cy = bmp.Height };
+        OverlayNative.POINT ptSrc = new OverlayNative.POINT { x = 0, y = 0 };
+        OverlayNative.POINT ptDst = new OverlayNative.POINT { x = x, y = y };
+        OverlayNative.BLENDFUNCTION blend = new OverlayNative.BLENDFUNCTION {
+          BlendOp = OverlayNative.AC_SRC_OVER,
+          BlendFlags = 0,
+          SourceConstantAlpha = 255,
+          AlphaFormat = OverlayNative.AC_SRC_ALPHA
+        };
+        OverlayNative.UpdateLayeredWindow(Handle, screenDc, ref ptDst, ref size, memDc, ref ptSrc, 0, ref blend, OverlayNative.ULW_ALPHA);
+      } finally {
+        if (oldBmp != IntPtr.Zero) OverlayNative.SelectObject(memDc, oldBmp);
+        if (hBmp != IntPtr.Zero) OverlayNative.DeleteObject(hBmp);
+        OverlayNative.DeleteDC(memDc);
+        OverlayNative.ReleaseDC(IntPtr.Zero, screenDc);
+      }
+    }
+
+    void SyncZOrder(OverlayNative.RECT rect) {
+      int w = rect.Right - rect.Left;
+      int h = rect.Bottom - rect.Top;
+      IntPtr prev = OverlayNative.GetWindow(TargetHwnd, OverlayNative.GW_HWNDPREV);
+      if (prev == Handle) {
+        OverlayNative.SetWindowPos(Handle, IntPtr.Zero, rect.Left, rect.Top, w, h, OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_SHOWWINDOW);
+        isShown = true;
+        return;
+      }
+      IntPtr insertAfter = IntPtr.Zero;
+      if (prev != IntPtr.Zero) {
+        int ex = OverlayNative.GetWindowLong(prev, OverlayNative.GWL_EXSTYLE);
+        if ((ex & OverlayNative.WS_EX_TOPMOST) == 0) insertAfter = prev;
+      }
+      OverlayNative.SetWindowPos(Handle, insertAfter, rect.Left, rect.Top, w, h, OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_SHOWWINDOW);
+      isShown = true;
+    }
+
+    public void UpdateSurface(OverlayNative.RECT rect, OverlayConfig cfg, Image sharedSrc, string imgPath, Color[] accentColors, List<Particle> particles, double t) {
+      int w = rect.Right - rect.Left;
+      int h = rect.Bottom - rect.Top;
+      double op = Math.Max(0.0, Math.Min(0.45, cfg.wallpaperOpacity));
+      double mask = Math.Max(0.0, Math.Min(0.90, cfg.centerMask));
+      EnsureBackdrop(w, h, sharedSrc, imgPath, op, mask);
+      if (!cfg.motionEnabled && staticFrameRendered && isShown) {
+        SyncZOrder(rect);
+        return;
+      }
       if (frameBmp == null || frameBmp.Width != w || frameBmp.Height != h) {
         if (frameBmp != null) frameBmp.Dispose();
         frameBmp = new Bitmap(w, h, PixelFormat.Format32bppPArgb);
       }
 
-      double t = clock.Elapsed.TotalSeconds;
       double intensity = cfg.motionEnabled ? Math.Max(0.0, Math.Min(1.0, cfg.motionIntensity)) : 0.0;
       string style = string.IsNullOrEmpty(cfg.effectStyle) ? "aurora_motes" : cfg.effectStyle;
 
@@ -494,94 +375,274 @@ namespace WeWallpaperBridge {
         }
       }
 
-      PushLayeredBitmap(frameBmp, winX, winY);
+      PushBitmap(frameBmp, rect.Left, rect.Top);
+      staticFrameRendered = true;
+      SyncZOrder(rect);
     }
 
-    void PushLayeredBitmap(Bitmap bmp, int x, int y) {
-      IntPtr screenDc = GetDC(IntPtr.Zero);
-      IntPtr memDc = CreateCompatibleDC(screenDc);
-      IntPtr hBmp = IntPtr.Zero;
-      IntPtr oldBmp = IntPtr.Zero;
+    protected override void Dispose(bool disposing) {
+      if (disposing) {
+        if (cachedBackdrop != null) { cachedBackdrop.Dispose(); cachedBackdrop = null; }
+        if (frameBmp != null) { frameBmp.Dispose(); frameBmp = null; }
+      }
+      base.Dispose(disposing);
+    }
+  }
+
+  public class CodexOverlayForm : Form {
+    const int MAX_OVERLAY_WINDOWS = 4;
+
+    readonly string configPath;
+    readonly Timer timer;
+    readonly JavaScriptSerializer serializer = new JavaScriptSerializer();
+    readonly List<Particle> particles = new List<Particle>();
+    readonly Random rng = new Random(4219);
+    readonly Stopwatch clock = Stopwatch.StartNew();
+    readonly Dictionary<IntPtr, OverlaySurfaceForm> surfaces = new Dictionary<IntPtr, OverlaySurfaceForm>();
+
+    OverlayConfig cfg = new OverlayConfig();
+    DateTime lastConfigWrite = DateTime.MinValue;
+    DateTime lastProcessScan = DateTime.MinValue;
+    List<IntPtr> cachedTargets = new List<IntPtr>();
+    Color[] accentColors = new Color[] { Color.FromArgb(110, 162, 255), Color.FromArgb(155, 135, 245), Color.FromArgb(56, 189, 248) };
+    string sharedImagePath = "";
+    Image sharedImage = null;
+
+    public CodexOverlayForm(string configFile) {
+      configPath = configFile;
+      FormBorderStyle = FormBorderStyle.None;
+      ShowInTaskbar = false;
+      Bounds = new Rectangle(-32000, -32000, 1, 1);
+      InitParticles();
+      ReloadConfig(true);
+      timer = new Timer();
+      timer.Interval = 50;
+      timer.Tick += OnTick;
+      timer.Start();
+    }
+
+    protected override void SetVisibleCore(bool value) {
+      base.SetVisibleCore(false);
+    }
+
+    void InitParticles() {
+      particles.Clear();
+      for (int i = 0; i < 36; i++) {
+        particles.Add(new Particle {
+          x = (float)rng.NextDouble(),
+          y = (float)rng.NextDouble(),
+          r = 10f + (float)rng.NextDouble() * 34f,
+          vx = (float)(rng.NextDouble() - 0.5) * 0.018f,
+          vy = -0.012f - (float)rng.NextDouble() * 0.028f,
+          phase = (float)(rng.NextDouble() * Math.PI * 2.0),
+          colorIdx = i
+        });
+      }
+    }
+
+    static Color ParseHex(string hex, Color fallback) {
+      if (string.IsNullOrEmpty(hex)) return fallback;
+      string s = hex.Trim().TrimStart('#');
+      if (s.Length >= 6) {
+        try {
+          int r = Convert.ToInt32(s.Substring(0, 2), 16);
+          int g = Convert.ToInt32(s.Substring(2, 2), 16);
+          int b = Convert.ToInt32(s.Substring(4, 2), 16);
+          return Color.FromArgb(255, r, g, b);
+        } catch { }
+      }
+      return fallback;
+    }
+
+    void ReloadSharedImage(string imgPath) {
+      string p = imgPath ?? "";
+      if (p == sharedImagePath) return;
+      sharedImagePath = p;
+      if (sharedImage != null) { sharedImage.Dispose(); sharedImage = null; }
+      if (string.IsNullOrEmpty(p) || !File.Exists(p)) return;
       try {
-        hBmp = bmp.GetHbitmap(Color.FromArgb(0));
-        oldBmp = SelectObject(memDc, hBmp);
-        SIZE size = new SIZE { cx = bmp.Width, cy = bmp.Height };
-        POINT ptSrc = new POINT { x = 0, y = 0 };
-        POINT ptDst = new POINT { x = x, y = y };
-        BLENDFUNCTION blend = new BLENDFUNCTION {
-          BlendOp = AC_SRC_OVER,
-          BlendFlags = 0,
-          SourceConstantAlpha = 255,
-          AlphaFormat = AC_SRC_ALPHA
-        };
-        UpdateLayeredWindow(Handle, screenDc, ref ptDst, ref size, memDc, ref ptSrc, 0, ref blend, ULW_ALPHA);
-      } finally {
-        if (oldBmp != IntPtr.Zero) SelectObject(memDc, oldBmp);
-        if (hBmp != IntPtr.Zero) DeleteObject(hBmp);
-        DeleteDC(memDc);
-        ReleaseDC(IntPtr.Zero, screenDc);
+        byte[] raw = File.ReadAllBytes(p);
+        MemoryStream ms = new MemoryStream(raw);
+        sharedImage = Image.FromStream(ms);
+      } catch {
+        sharedImage = null;
       }
     }
 
-    void SyncZOrder(IntPtr codexHwnd, RECT rect) {
-      int w = rect.Right - rect.Left;
-      int h = rect.Bottom - rect.Top;
-      IntPtr prev = GetWindow(codexHwnd, GW_HWNDPREV);
-      if (prev == Handle) {
-        SetWindowPos(Handle, IntPtr.Zero, rect.Left, rect.Top, w, h, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
-        isShown = true;
-        return;
+    void ReloadConfig(bool force) {
+      if (string.IsNullOrEmpty(configPath) || !File.Exists(configPath)) return;
+      try {
+        DateTime wt = File.GetLastWriteTimeUtc(configPath);
+        if (!force && wt == lastConfigWrite) return;
+        lastConfigWrite = wt;
+        string json = File.ReadAllText(configPath);
+        OverlayConfig parsed = serializer.Deserialize<OverlayConfig>(json);
+        if (parsed == null) return;
+        cfg = parsed;
+        if (cfg.accents != null && cfg.accents.Length > 0) {
+          Color[] next = new Color[cfg.accents.Length];
+          for (int i = 0; i < cfg.accents.Length; i++) next[i] = ParseHex(cfg.accents[i], Color.FromArgb(110, 162, 255));
+          accentColors = next;
+        }
+        ReloadSharedImage(cfg.imagePath);
+        foreach (OverlaySurfaceForm sf in surfaces.Values) sf.InvalidateStatic();
+        lastProcessScan = DateTime.MinValue;
+      } catch { }
+    }
+
+    TargetApp[] GetEffectiveTargets() {
+      if (cfg.targetApps != null && cfg.targetApps.Length > 0) return cfg.targetApps;
+      return new TargetApp[] {
+        new TargetApp { processName = "Codex", titleContains = "", label = "Codex" },
+        new TargetApp { processName = "ChatGPT", titleContains = "", label = "Codex / ChatGPT" },
+        new TargetApp { processName = "Gemini", titleContains = "", label = "Gemini Desktop" }
+      };
+    }
+
+    static string NormalizeProcName(string name) {
+      if (string.IsNullOrEmpty(name)) return "";
+      string s = name.Trim();
+      if (s.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) s = s.Substring(0, s.Length - 4);
+      return s;
+    }
+
+    static string ReadWindowTitle(IntPtr hWnd) {
+      int len = OverlayNative.GetWindowTextLength(hWnd);
+      if (len <= 0) return "";
+      StringBuilder sb = new StringBuilder(len + 1);
+      OverlayNative.GetWindowText(hWnd, sb, sb.Capacity);
+      return sb.ToString();
+    }
+
+    bool IsSurfaceHandle(IntPtr hWnd) {
+      foreach (OverlaySurfaceForm sf in surfaces.Values) {
+        if (sf.Handle == hWnd) return true;
       }
-      IntPtr insertAfter = IntPtr.Zero;
-      if (prev != IntPtr.Zero) {
-        int ex = GetWindowLong(prev, GWL_EXSTYLE);
-        if ((ex & WS_EX_TOPMOST) == 0) insertAfter = prev;
+      return false;
+    }
+
+    bool WindowMatchesTargets(IntPtr hWnd, TargetApp[] targets, out OverlayNative.RECT rect) {
+      rect = new OverlayNative.RECT();
+      if (hWnd == IntPtr.Zero || hWnd == Handle || IsSurfaceHandle(hWnd) || !OverlayNative.IsWindowVisible(hWnd) || OverlayNative.IsIconic(hWnd)) return false;
+      if (!OverlayNative.GetWindowRect(hWnd, out rect) || (rect.Right - rect.Left) < 240 || (rect.Bottom - rect.Top) < 180) return false;
+      string title = ReadWindowTitle(hWnd);
+      if (title.IndexOf("WE Wallpaper Bridge", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+      uint pid;
+      OverlayNative.GetWindowThreadProcessId(hWnd, out pid);
+      if (pid == 0) return false;
+      string procName = "";
+      try {
+        using (Process p = Process.GetProcessById((int)pid)) {
+          procName = p.ProcessName ?? "";
+        }
+      } catch {
+        return false;
       }
-      SetWindowPos(Handle, insertAfter, rect.Left, rect.Top, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-      isShown = true;
+      foreach (TargetApp t in targets) {
+        if (t == null) continue;
+        string wantProc = NormalizeProcName(t.processName);
+        if (string.IsNullOrEmpty(wantProc)) continue;
+        if (!string.Equals(procName, wantProc, StringComparison.OrdinalIgnoreCase)) continue;
+        if (!string.IsNullOrEmpty(t.titleContains) &&
+            title.IndexOf(t.titleContains, StringComparison.OrdinalIgnoreCase) < 0) {
+          continue;
+        }
+        return true;
+      }
+      return false;
+    }
+
+    List<IntPtr> FindAllTargetWindows() {
+      TargetApp[] targets = GetEffectiveTargets();
+      if ((DateTime.UtcNow - lastProcessScan).TotalMilliseconds >= 650) {
+        lastProcessScan = DateTime.UtcNow;
+        List<IntPtr> found = new List<IntPtr>();
+        HashSet<IntPtr> seen = new HashSet<IntPtr>();
+
+        IntPtr fg = OverlayNative.GetForegroundWindow();
+        OverlayNative.RECT dummy;
+        if (fg != IntPtr.Zero && WindowMatchesTargets(fg, targets, out dummy)) {
+          seen.Add(fg);
+          found.Add(fg);
+        }
+        try {
+          foreach (TargetApp t in targets) {
+            if (found.Count >= MAX_OVERLAY_WINDOWS) break;
+            if (t == null) continue;
+            string wantProc = NormalizeProcName(t.processName);
+            if (string.IsNullOrEmpty(wantProc)) continue;
+            Process[] procs = Process.GetProcessesByName(wantProc);
+            foreach (Process p in procs) {
+              try {
+                if (found.Count >= MAX_OVERLAY_WINDOWS) break;
+                IntPtr h = p.MainWindowHandle;
+                if (h != IntPtr.Zero && !seen.Contains(h) && WindowMatchesTargets(h, targets, out dummy)) {
+                  seen.Add(h);
+                  found.Add(h);
+                }
+              } catch { }
+              finally { p.Dispose(); }
+            }
+          }
+        } catch { }
+        cachedTargets = found;
+      }
+      return cachedTargets;
+    }
+
+    void ClearSurfaces() {
+      foreach (OverlaySurfaceForm sf in surfaces.Values) {
+        sf.HideSurface();
+        sf.Dispose();
+      }
+      surfaces.Clear();
     }
 
     void OnTick(object sender, EventArgs e) {
       ReloadConfig(false);
       if (!cfg.enabled || (cfg.wallpaperOpacity <= 0.005 && (!cfg.motionEnabled || cfg.motionIntensity <= 0.01))) {
-        HideOverlay();
+        foreach (OverlaySurfaceForm sf in surfaces.Values) sf.HideSurface();
         return;
       }
-      IntPtr hwnd = FindTargetWindow();
-      if (hwnd == IntPtr.Zero || IsIconic(hwnd)) {
-        HideOverlay();
-        return;
+
+      List<IntPtr> active = FindAllTargetWindows();
+      HashSet<IntPtr> activeSet = new HashSet<IntPtr>(active);
+      List<IntPtr> toRemove = new List<IntPtr>();
+      foreach (IntPtr key in surfaces.Keys) {
+        if (!activeSet.Contains(key)) toRemove.Add(key);
       }
-      RECT rect;
-      if (!GetWindowRect(hwnd, out rect)) {
-        HideOverlay();
-        return;
+      foreach (IntPtr key in toRemove) {
+        surfaces[key].HideSurface();
+        surfaces[key].Dispose();
+        surfaces.Remove(key);
       }
-      int w = rect.Right - rect.Left;
-      int h = rect.Bottom - rect.Top;
-      if (w < 240 || h < 180) {
-        HideOverlay();
-        return;
+
+      TargetApp[] targets = GetEffectiveTargets();
+      double t = clock.Elapsed.TotalSeconds;
+      foreach (IntPtr hwnd in active) {
+        OverlayNative.RECT rect;
+        if (!WindowMatchesTargets(hwnd, targets, out rect)) {
+          if (surfaces.ContainsKey(hwnd)) surfaces[hwnd].HideSurface();
+          continue;
+        }
+        OverlaySurfaceForm sf;
+        if (!surfaces.TryGetValue(hwnd, out sf)) {
+          sf = new OverlaySurfaceForm(hwnd);
+          surfaces[hwnd] = sf;
+        }
+        sf.UpdateSurface(rect, cfg, sharedImage, sharedImagePath, accentColors, particles, t);
       }
-      EnsureBackdropCache(w, h);
-      if (!cfg.motionEnabled && staticFrameRendered && isShown) {
-        SyncZOrder(hwnd, rect);
-        return;
-      }
-      RenderFrame(w, h, rect.Left, rect.Top);
-      staticFrameRendered = true;
-      SyncZOrder(hwnd, rect);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e) {
       timer.Stop();
-      if (cachedBackdrop != null) cachedBackdrop.Dispose();
-      if (frameBmp != null) frameBmp.Dispose();
+      ClearSurfaces();
+      if (sharedImage != null) { sharedImage.Dispose(); sharedImage = null; }
       base.OnFormClosed(e);
     }
 
     public static void EnableDpi() {
-      try { SetProcessDPIAware(); } catch { }
+      try { OverlayNative.SetProcessDPIAware(); } catch { }
     }
   }
 }
@@ -592,8 +653,9 @@ Add-Type -TypeDefinition $source -ReferencedAssemblies @("System.Windows.Forms",
 [System.Windows.Forms.Application]::EnableVisualStyles()
 $form = New-Object WeWallpaperBridge.CodexOverlayForm($ConfigFile)
 try {
-  [System.Windows.Forms.Application]::Run($form)
+  [System.Windows.Forms.Application]::Run()
 } finally {
+  $form.Dispose()
   try { $mutex.ReleaseMutex() } catch { }
   $mutex.Dispose()
 }

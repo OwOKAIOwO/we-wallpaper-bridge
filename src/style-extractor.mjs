@@ -456,12 +456,13 @@ export function buildThemeSeeds(palette, mode = "dark", options = {}) {
     cardOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.24, 0.05 + cardOpacity * 0.24));
   const cardBorderStrongAlpha = alphaToHex(Math.min(0.38, 0.12 + cardOpacity * 0.3));
   const cardStrongAlpha = alphaToHex(Math.min(0.48, Math.max(0.22, cardOpacity + 0.16)));
-  const sidebarStrongAlpha = alphaToHex(Math.min(0.92, Math.max(0.55, sidebarOpacity + 0.14)));
+  const sidebarStrongAlpha =
+    sidebarOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.92, sidebarOpacity + 0.1));
 
   if (mode === "light") {
     const background = hslToHex(baseHue, Math.min(0.22, sat * 0.3), 0.96);
     const cardBase = hslToHex(baseHue, Math.min(0.26, sat * 0.35), 0.93);
-    const sidebarBase = hslToHex(baseHue, Math.min(0.24, sat * 0.32), 0.95);
+    const sidebarBase = hslToHex(baseHue, Math.min(0.3, sat * 0.4), 0.88);
     const foreground = ensureContrast(hslToHex(baseHue, 0.28, 0.14), cardBase, 7.0);
     const primary = ensureContrast(hslToHex(baseHue, sat, 0.38), background, 4.5);
     const primaryForeground = ensureContrast("#f8fafc", primary, 4.5);
@@ -492,7 +493,7 @@ export function buildThemeSeeds(palette, mode = "dark", options = {}) {
   }
 
   const background = hslToHex(baseHue, Math.min(0.56, Math.max(0.32, sat * 0.82)), 0.105);
-  const sidebarBase = hslToHex(baseHue, Math.min(0.52, Math.max(0.28, sat * 0.78)), 0.12);
+  const sidebarBase = hslToHex(baseHue, Math.min(0.54, Math.max(0.3, sat * 0.8)), 0.19);
   const cardBase = hslToHex(baseHue, Math.min(0.5, Math.max(0.26, sat * 0.75)), 0.14);
   const foreground = ensureContrast(hslToHex(baseHue, 0.18, 0.92), cardBase, 10.0);
   const primaryCandidate = hslToHex(baseHue, Math.max(0.55, sat), 0.64);
