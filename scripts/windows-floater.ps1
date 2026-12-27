@@ -48,7 +48,70 @@ if ($isZh) {
   $L_SYNC_ERR  = "Sync failed: "
 }
 
+$win32Src = @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class WeFloaterWin32 {
+  delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+  const int SW_SHOW = 5;
+  const int SW_RESTORE = 9;
+  static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+  static readonly IntPtr HWND_NOTOPMOST = new IntPtr(-2);
+  const uint SWP_NOMOVE = 0x0002;
+  const uint SWP_NOSIZE = 0x0001;
+
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr hWnd);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr hWnd);
+  [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+  public static bool FocusWindowByTitleContains(string needle, IntPtr excludeHwnd) {
+    if (string.IsNullOrEmpty(needle)) return false;
+    IntPtr found = IntPtr.Zero;
+    EnumWindows(delegate(IntPtr hWnd, IntPtr lParam) {
+      if (hWnd == excludeHwnd || !IsWindowVisible(hWnd)) return true;
+      int len = GetWindowTextLength(hWnd);
+      if (len <= 0) return true;
+      StringBuilder sb = new StringBuilder(len + 1);
+      GetWindowText(hWnd, sb, sb.Capacity);
+      if (sb.ToString().IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0) {
+        found = hWnd;
+        return false;
+      }
+      return true;
+    }, IntPtr.Zero);
+
+    if (found == IntPtr.Zero) return false;
+    ShowWindow(found, IsIconic(found) ? SW_RESTORE : SW_SHOW);
+    SetWindowPos(found, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    SetWindowPos(found, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    BringWindowToTop(found);
+    SetForegroundWindow(found);
+    return true;
+  }
+}
+'@
+Add-Type -TypeDefinition $win32Src
+$script:lastLaunchUtc = [DateTime]::MinValue
+
 function Open-PanelWindow([string]$url) {
+  $exclude = if ($null -ne $form -and $form.IsHandleCreated) { $form.Handle } else { [IntPtr]::Zero }
+  if ([WeFloaterWin32]::FocusWindowByTitleContains("WE Wallpaper Bridge", $exclude)) {
+    return
+  }
+  $now = [DateTime]::UtcNow
+  if (($now - $script:lastLaunchUtc).TotalMilliseconds -lt 1500) {
+    return
+  }
+  $script:lastLaunchUtc = $now
   $browsers = @(
     "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     "C:\Program Files\Microsoft\Edge\Application\msedge.exe",

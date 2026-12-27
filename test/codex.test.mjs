@@ -244,6 +244,9 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
     assert.equal(/<select\b/i.test(html), false, "web panel must use zero native <select> tags");
     assert.match(html, /\.topbar\s*\{[^}]*z-index:\s*100/s, ".topbar must stack above .preview-card");
     assert.match(html, /\.wp-pop\s*\{[^}]*z-index:\s*200/s, ".wp-pop must stack above .topbar siblings");
+    assert.ok(html.includes("codexOverlayOpacityHint"), "Codex opacity hint element missing");
+    assert.ok(html.includes("range-rec-band"), "Codex opacity recommended band missing");
+    assert.ok(html.includes("12%–22%"), "Codex opacity 12%–22% recommendation text missing");
 
     const vividWarm = inferColorMotionPreset({ accents: ["#ff4d6d", "#ff6b35"], avgLuminance: 0.35 });
     assert.equal(vividWarm.chatEffectStyle, "streams");

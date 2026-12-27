@@ -82,8 +82,14 @@ test("windows-floater.ps1 parses cleanly under PowerShell (win32 only)", (t) => 
   }
   const checkCmd = [
     "$tokens = $null; $errors = $null",
-    `[void][System.Management.Automation.Language.Parser]::ParseFile('${ps1.replace(/'/g, "''")}', [ref]$tokens, [ref]$errors)`,
-    "if ($errors -and $errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }"
+    `$p = '${ps1.replace(/'/g, "''")}'`,
+    "[void][System.Management.Automation.Language.Parser]::ParseFile($p, [ref]$tokens, [ref]$errors)",
+    "if ($errors -and $errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }",
+    "$raw = Get-Content -Raw $p",
+    "$m = [regex]::Match($raw, \"(?s)\\`$win32Src = @'\\r?\\n(.*?)\\r?\\n'@\")",
+    "if (-not $m.Success) { throw 'Missing win32Src block' }",
+    "Add-Type -TypeDefinition $m.Groups[1].Value",
+    "if ($null -eq [WeFloaterWin32].GetMethod('FocusWindowByTitleContains')) { throw 'Missing FocusWindowByTitleContains' }"
   ].join("; ");
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", checkCmd], {
     stdio: "pipe",

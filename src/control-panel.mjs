@@ -201,6 +201,10 @@ const HTML_UI = `<!doctype html>
   .label { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--muted); }
   .val { color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
   input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; cursor: pointer; }
+  .range-rec { position: relative; height: 6px; margin-top: 2px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+  .range-rec-band { position: absolute; top: 0; bottom: 0; left: 28.57%; width: 23.81%; border-radius: 999px; background: linear-gradient(90deg, rgba(74,222,128,0.55), rgba(56,189,248,0.6)); }
+  .range-hint { font-size: 10.5px; color: var(--muted); display: flex; justify-content: space-between; gap: 6px; }
+  .range-hint.warn { color: var(--warn); }
   .toggle { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; cursor: pointer; gap: 8px; }
   .toggle input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
   .color-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
@@ -352,10 +356,13 @@ const HTML_UI = `<!doctype html>
         <div class="row">
           <div class="label"><span data-i18n="codexOverlayOpacity"></span><span class="val" id="v_codexOverlayOpacity">18%</span></div>
           <input id="codexOverlayOpacity" type="range" min="0" max="0.42" step="0.01" value="0.18"/>
+          <div class="range-rec" aria-hidden="true"><div class="range-rec-band"></div></div>
+          <div id="codexOverlayOpacityHint" class="range-hint"></div>
         </div>
         <div class="row">
           <div class="label"><span data-i18n="codexOverlayMask"></span><span class="val" id="v_codexOverlayMask">50%</span></div>
           <input id="codexOverlayMask" type="range" min="0" max="0.9" step="0.05" value="0.5"/>
+          <div class="range-hint" data-i18n="codexOverlayMaskRec"></div>
         </div>
         <label class="toggle"><span data-i18n="codexOverlayMotion"></span><input id="codexOverlayMotion" type="checkbox" checked/></label>
         <div class="row">
@@ -501,6 +508,9 @@ const I18N = {
     codexSwitchDesktop: "应用时同时切换桌面壁纸",
     codexOverlayEnabled: "叠加实时壁纸与动效层（免改 Codex）", codexOverlayOpacity: "叠加背景透明度",
     codexOverlayMask: "文字区柔化护眼", codexOverlayMotion: "启用实时动效", codexOverlayIntensity: "动效强度",
+    codexOverlayOpacityRec: "建议保持 12%–22%（配合下方中心柔化护眼）",
+    codexOverlayOpacityHigh: "高于 22% 可能略影响文字对比度，建议调高中心柔化或回落到 12%–22%",
+    codexOverlayMaskRec: "建议 40%–65%，保留四周壁纸观感同时保证中心文字清晰",
     codexCardColors: "手动微调颜色（纯鼠标）",
     colorSurface: "背景 surface", colorInk: "文字 ink", colorAccent: "强调 accent", colorSkill: "徽章 skill",
     codexCodeTheme: "语法高亮基线 (codeThemeId)", codexCardOutput: "桌面端导入串", codexCopyBtn: "复制 codex-theme-v1",
@@ -534,6 +544,9 @@ const I18N = {
     codexSwitchDesktop: "Also switch desktop wallpaper on Apply",
     codexOverlayEnabled: "Live wallpaper & motion overlay", codexOverlayOpacity: "Overlay image opacity",
     codexOverlayMask: "Center text veil", codexOverlayMotion: "Enable live motion", codexOverlayIntensity: "Motion intensity",
+    codexOverlayOpacityRec: "Recommended: 12%–22% (pair with Center text veil)",
+    codexOverlayOpacityHigh: "Above 22% may soften text contrast — increase Center veil or stay in 12%–22%",
+    codexOverlayMaskRec: "Recommended: 40%–65% to keep center text crisp",
     codexCardColors: "Tune Colors (mouse only)",
     colorSurface: "Surface", colorInk: "Ink", colorAccent: "Accent", colorSkill: "Skill",
     codexCodeTheme: "Syntax baseline (codeThemeId)", codexCardOutput: "Desktop import string", codexCopyBtn: "Copy codex-theme-v1",
@@ -597,6 +610,7 @@ function applyLang() {
   for (const n of document.querySelectorAll("[data-i18n]")) n.textContent = s[n.getAttribute("data-i18n")] || "";
   $("wpSearch").placeholder = s.searchPh;
   setActiveBtn("langSeg", "data-lang", languagePref);
+  updateReadouts();
   renderPicker();
 }
 
@@ -651,7 +665,14 @@ function updateReadouts() {
   }
   $("v_zoom").textContent = Number($("zoom").value).toFixed(2) + "×";
   $("v_codexContrast").textContent = $("codexContrast").value;
-  $("v_codexOverlayOpacity").textContent = Math.round(Number($("codexOverlayOpacity").value) * 100) + "%";
+  const ovOp = Number($("codexOverlayOpacity").value);
+  $("v_codexOverlayOpacity").textContent = Math.round(ovOp * 100) + "%";
+  const hint = $("codexOverlayOpacityHint");
+  if (hint) {
+    const isHigh = ovOp > 0.22;
+    hint.textContent = isHigh ? t().codexOverlayOpacityHigh : t().codexOverlayOpacityRec;
+    hint.className = isHigh ? "range-hint warn" : "range-hint";
+  }
   $("v_codexOverlayMask").textContent = Math.round(Number($("codexOverlayMask").value) * 100) + "%";
   $("v_codexOverlayIntensity").textContent = Math.round(Number($("codexOverlayIntensity").value) * 100) + "%";
 }
