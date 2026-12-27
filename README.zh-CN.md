@@ -87,8 +87,8 @@ npm run sync:codex
 
 `install:codex` 会在 `~/.codex/local-marketplaces/we-wallpaper-bridge/` 生成本地插件市场，并在检测到本机 `codex` 命令时自动注册（加 `-- --no-register` 可只生成文件）。
 
-- **Codex 桌面端**：复制 `npm run sync:codex` 输出的 `codex-theme-v1:...` 字符串（也可在 `npm run panel` 面板或对话里调用 `sync_codex_theme` 生成），打开 `Settings > Appearance > Dark/Light Theme > Import` 粘贴导入。默认 `opaqueWindows: false`，让桌面动态壁纸可以透过窗口底色显示出来。
-- **Codex CLI**：在终端运行 `/theme` 选择 `we-companion`，或加 `-- --apply-cli` 自动把 `[tui] theme = "we-companion"` 写进 `~/.codex/config.toml`（保留其他已有配置节）。
+- **纯鼠标可视化面板（推荐）**：在 Codex 里点一下 **WE Wallpaper Bridge** 的默认快捷提示（或调用 `open_wallpaper_panel({ openBrowser: true, client: "codex" })`），会直接打开本机 `127.0.0.1` 控制面板。点击 **+ 导入壁纸** 用鼠标选本地 PNG/JPEG/WebP（存入已忽略的 `state/imported/`），在实时透明预览里用鼠标调颜色、对比度、透明度和语法基线，再点 **一键应用并复制**。Codex CLI 主题和可选的桌面壁纸会自动生效，同时 `codex-theme-v1:...` 自动写入剪贴板，去 Codex 桌面端 `Settings > Appearance > Dark/Light Theme > Import` 右键点「粘贴」即可，全程无需键盘。
+- **命令行方式**：运行 `npm run sync:codex`（或加 `-- --apply-cli` 自动把 `[tui] theme = "we-companion"` 写进 `~/.codex/config.toml`）。
 
 ### 环境变量
 

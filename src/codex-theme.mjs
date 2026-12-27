@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -77,6 +78,38 @@ export function pickCodexCodeThemeId(styleProfile, variant = "dark", requestedId
   return "codex";
 }
 
+function normalizeOverrideHex(val) {
+  if (typeof val !== "string") return null;
+  const s = val.trim().replace(/^#/, "");
+  return /^[0-9a-fA-F]{6}$/.test(s) ? `#${s.toLowerCase()}` : null;
+}
+
+export function copyTextToOsClipboard(text) {
+  if (typeof text !== "string" || !text) return false;
+  try {
+    if (process.platform === "win32") {
+      execFileSync("clip.exe", [], {
+        input: text,
+        windowsHide: true,
+        timeout: 3000,
+        stdio: ["pipe", "ignore", "ignore"]
+      });
+      return true;
+    }
+    if (process.platform === "darwin") {
+      execFileSync("pbcopy", [], {
+        input: text,
+        timeout: 3000,
+        stdio: ["pipe", "ignore", "ignore"]
+      });
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function buildCodexDesktopTheme(styleProfile, options = {}) {
   const reqVariant = typeof options.variant === "string" ? options.variant.trim().toLowerCase() : "auto";
   const variant =
@@ -91,24 +124,33 @@ export function buildCodexDesktopTheme(styleProfile, options = {}) {
   const seedsInput = accents.length ? [...accents, ...palette] : palette;
   const seeds = buildThemeSeeds(seedsInput, variant, { cardOpacity: 1, sidebarOpacity: 1 });
 
-  const surface = stripAlphaHex(seeds.background, variant === "light" ? "#f4f6fb" : "#0e1526");
-  const ink = ensureContrast(
-    stripAlphaHex(seeds.foreground, variant === "light" ? "#111827" : "#eaf0ff"),
-    surface,
-    4.5
-  );
-  const accent = ensureContrast(
-    stripAlphaHex(seeds.primary, variant === "light" ? "#2563eb" : "#6ea2ff"),
-    surface,
-    4.5
-  );
+  const surfaceOverride = normalizeOverrideHex(options.surface);
+  const inkOverride = normalizeOverrideHex(options.ink);
+  const accentOverride = normalizeOverrideHex(options.accent);
+  const skillOverride = normalizeOverrideHex(options.skill);
+
+  const surface = surfaceOverride || stripAlphaHex(seeds.background, variant === "light" ? "#f4f6fb" : "#0e1526");
+  const ink =
+    inkOverride ||
+    ensureContrast(
+      stripAlphaHex(seeds.foreground, variant === "light" ? "#111827" : "#eaf0ff"),
+      surface,
+      4.5
+    );
+  const accent =
+    accentOverride ||
+    ensureContrast(
+      stripAlphaHex(seeds.primary, variant === "light" ? "#2563eb" : "#6ea2ff"),
+      surface,
+      4.5
+    );
 
   const primaryRgb = hexToRgb(accent);
   const primaryHsl = primaryRgb ? rgbToHsl(primaryRgb.r, primaryRgb.g, primaryRgb.b) : { h: 220, s: 0.75, l: 0.65 };
   const skillCandidate =
     accents[1] ||
     hslToHex((primaryHsl.h + 46) % 360, Math.min(0.85, Math.max(0.55, primaryHsl.s)), variant === "light" ? 0.36 : 0.72);
-  const skill = ensureContrast(stripAlphaHex(skillCandidate), surface, 4.5);
+  const skill = skillOverride || ensureContrast(stripAlphaHex(skillCandidate), surface, 4.5);
 
   const diffAdded = ensureContrast(stripAlphaHex(seeds.success, "#4ade80"), surface, 4.5);
   const diffRemoved = ensureContrast(stripAlphaHex(seeds.error, "#f87171"), surface, 4.5);

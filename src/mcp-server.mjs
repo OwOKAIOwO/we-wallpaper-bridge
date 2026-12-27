@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import readline from "node:readline";
 import path from "node:path";
@@ -14,6 +15,7 @@ import {
 import {
   VALID_CODEX_CODE_THEMES,
   buildCodexDesktopTheme,
+  copyTextToOsClipboard,
   writeCodexThemes
 } from "./codex-theme.mjs";
 import { prepareCloneAssets } from "./clone-renderer.mjs";
@@ -65,7 +67,7 @@ const TOOLS = [
       properties: {
         source: {
           type: "string",
-          enum: ["all", "workshop", "myprojects", "default", "local", "open_we", "wallpaper_machine"],
+          enum: ["all", "workshop", "myprojects", "default", "local", "open_we", "wallpaper_machine", "imported"],
           description: "Filter by local source root."
         },
         type: {
@@ -263,6 +265,11 @@ const TOOLS = [
           type: "boolean",
           description: "false (default) enables translucent glass window so Wallpaper Engine desktop shines through."
         },
+        surface: { type: "string", description: "Optional #rrggbb surface color override." },
+        ink: { type: "string", description: "Optional #rrggbb text ink color override." },
+        accent: { type: "string", description: "Optional #rrggbb accent color override." },
+        skill: { type: "string", description: "Optional #rrggbb skill badge color override." },
+        copyToClipboard: { type: "boolean", description: "If true, copy codex-theme-v1 string to OS clipboard." },
         writeCliTheme: { type: "boolean", description: "Write ~/.codex/themes/we-companion.tmTheme for Codex CLI (default true)." },
         applyCliConfig: { type: "boolean", description: "Also set [tui] theme in ~/.codex/config.toml (default false)." },
         dryRun: { type: "boolean", description: "If true, return the generated theme without writing files." }
@@ -278,7 +285,17 @@ const TOOLS = [
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: "object",
-      properties: {},
+      properties: {
+        openBrowser: {
+          type: "boolean",
+          description: "Start local 127.0.0.1 Web Control Panel and open it in the browser (recommended in Codex)."
+        },
+        client: {
+          type: "string",
+          enum: ["auto", "antigravity", "codex"],
+          description: "Initial panel tab (default auto)."
+        }
+      },
       additionalProperties: false
     },
     _meta: {
@@ -372,6 +389,7 @@ export function createToolHandler(options = {}) {
     locateWallpaperEngine({
       installDir: options.installDir,
       wallpapersDir: options.wallpapersDir,
+      importedDir: options.importedDir,
       ...envOpts
     });
   const statePath = options.statePath;
@@ -379,6 +397,50 @@ export function createToolHandler(options = {}) {
   const execRunner = options.execRunner;
   const fetchImpl = options.fetchImpl;
   const styleCache = new Map();
+  let localPanelHandle = null;
+
+  function launchUrlInBrowser(url) {
+    if (options.disableBrowserLaunch) return false;
+    try {
+      let proc;
+      if (process.platform === "win32") {
+        proc = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
+          detached: true,
+          stdio: "ignore",
+          windowsHide: true
+        });
+      } else if (process.platform === "darwin") {
+        proc = spawn("open", [url], { detached: true, stdio: "ignore" });
+      } else {
+        proc = spawn("xdg-open", [url], { detached: true, stdio: "ignore" });
+      }
+      proc.unref();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function ensureLocalPanelServer(client = "codex") {
+    if (!localPanelHandle) {
+      const { createControlPanelServer } = await import("./control-panel.mjs");
+      const { server, host } = createControlPanelServer({
+        ...options,
+        host: "127.0.0.1",
+        toolHandler: callTool
+      });
+      await new Promise((resolve, reject) => {
+        server.once("error", reject);
+        server.listen(0, host, resolve);
+      });
+      server.unref();
+      const addr = server.address();
+      localPanelHandle = { server, port: addr.port, baseUrl: `http://${host}:${addr.port}/` };
+    }
+    return client === "codex"
+      ? `${localPanelHandle.baseUrl}?client=codex`
+      : localPanelHandle.baseUrl;
+  }
 
   function resolveWallpaperTarget(env, target, monitorKey = "Monitor0") {
     if (target && String(target).trim()) {
@@ -524,7 +586,7 @@ export function createToolHandler(options = {}) {
     };
   }
 
-  return async function callTool(name, args = {}) {
+  async function callTool(name, args = {}) {
     const env = getEnv();
     switch (name) {
       case "get_current_we_wallpaper": {
@@ -846,6 +908,9 @@ export function createToolHandler(options = {}) {
           };
         }
         const written = writeCodexThemes(options.codexHome, styleProfile, args);
+        const copiedToClipboard = args.copyToClipboard
+          ? copyTextToOsClipboard(written.desktopTheme.themeString)
+          : false;
         return {
           status: "synced",
           wallpaper: styleProfile.sourceWallpaper,
@@ -856,17 +921,28 @@ export function createToolHandler(options = {}) {
           contrastMetrics: written.desktopTheme.contrastMetrics,
           codexThemeString: written.desktopTheme.themeString,
           codexThemePayload: written.desktopTheme.payload,
+          copiedToClipboard,
           filesWritten: written.filesWritten,
           cliConfigUpdated: written.cliConfigUpdated,
           cliConfigSnippet: written.cliConfigSnippet,
           importSteps: {
-            desktop: "Settings > Appearance > Dark/Light Theme > Import -> paste codexThemeString",
+            desktop: "Settings > Appearance > Dark/Light Theme > Import -> right-click Paste codexThemeString",
             cli: 'Run /theme in Codex CLI and pick we-companion (or add [tui] theme = "we-companion" to ~/.codex/config.toml)'
           }
         };
       }
 
-      case "open_wallpaper_panel":
+      case "open_wallpaper_panel": {
+        const snapshot = buildPanelSnapshot(env);
+        if (args.openBrowser || args.client === "codex") {
+          const panelUrl = await ensureLocalPanelServer(args.client || "codex");
+          const shouldOpen = args.openBrowser !== false;
+          const browserOpened = shouldOpen ? launchUrlInBrowser(panelUrl) : false;
+          return { ...snapshot, panelUrl, browserOpened };
+        }
+        return snapshot;
+      }
+
       case "app_get_panel_state": {
         return buildPanelSnapshot(env);
       }
@@ -932,7 +1008,8 @@ export function createToolHandler(options = {}) {
       default:
         throw new Error(`Unknown tool: ${name}`);
     }
-  };
+  }
+  return callTool;
 }
 
 export async function handleRpcRequest(msg, toolHandler) {

@@ -87,8 +87,8 @@ npm run sync:codex
 
 `install:codex` creates a local marketplace plugin at `~/.codex/local-marketplaces/we-wallpaper-bridge/` and registers it with your local `codex` CLI when available (pass `-- --no-register` to write files only).
 
-- **Codex Desktop**: copy the `codex-theme-v1:...` string printed by `npm run sync:codex` (or generated inside `npm run panel` / `sync_codex_theme`) and paste it into `Settings > Appearance > Dark/Light Theme > Import`. `opaqueWindows` defaults to `false` so your desktop wallpaper remains visible through translucent glass surfaces.
-- **Codex CLI**: run `/theme` and select `we-companion`, or run `npm run sync:codex -- --apply-cli` to write `[tui] theme = "we-companion"` into `~/.codex/config.toml` without disturbing other sections.
+- **Mouse-only visual panel (recommended)**: Click the **WE Wallpaper Bridge** plugin prompt in Codex (or call `open_wallpaper_panel` with `{ openBrowser: true, client: "codex" }`) to open the local `127.0.0.1` Web Control Panel directly in your browser. Use **+ Import Image** to upload a local PNG/JPEG/WebP by mouse (saved under gitignored `state/imported/`), tweak `surface`/`ink`/`accent`/`skill` colors, translucency, contrast, and syntax baseline with a live preview over your wallpaper, and click **Apply & Copy for Codex**. It updates Codex CLI automatically, optionally switches your desktop wallpaper, and copies `codex-theme-v1:...` to your clipboard so Codex Desktop only needs right-click → **Paste** under `Settings > Appearance > Dark/Light Theme > Import`.
+- **CLI option**: run `npm run sync:codex` (or `npm run sync:codex -- --apply-cli` to write `[tui] theme = "we-companion"` into `~/.codex/config.toml`).
 
 ### Environment variables
 

@@ -2,9 +2,16 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const DEFAULT_IMPORTED_DIR = path.join(PROJECT_ROOT, "state", "imported");
 const WE_APP_ID = "431960";
 const URI_SCHEME_RE = /^(?:steam|https?|file|ftp):/i;
+
+export function resolveImportedWallpapersDir(options = {}) {
+  return path.resolve(options.importedDir || process.env.WE_BRIDGE_IMPORTED_DIR || DEFAULT_IMPORTED_DIR);
+}
 
 export function parseLibraryFoldersVdf(text) {
   const libraries = [];
@@ -166,6 +173,9 @@ function collectRoots(installDir, steamLibraries, options = {}) {
       path.join(homeDir, "Library", "Application Support", "WallpaperMachine", "Library")
     );
   }
+  if (!options.skipDefaultImportedDir) {
+    addRoot("imported", resolveImportedWallpapersDir(options));
+  }
   return roots;
 }
 
@@ -244,6 +254,8 @@ export function locateWallpaperEngine(options = {}) {
       platform,
       homeDir,
       wallpapersDir: options.wallpapersDir,
+      importedDir: options.importedDir,
+      skipDefaultImportedDir: Boolean(options.installDir) && !options.importedDir,
       skipDefaultMacPaths: Boolean(options.installDir) && !options.homeDir
     })
   };

@@ -15,6 +15,7 @@ import {
 import { createControlPanelServer } from "../src/control-panel.mjs";
 import { createToolHandler } from "../src/mcp-server.mjs";
 import { contrastRatio } from "../src/style-extractor.mjs";
+import { encodeRgbaToPng } from "../src/tex-extractor.mjs";
 
 function makeTinyJpegBuffer() {
   return Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
@@ -199,11 +200,116 @@ test("installCodexPlugin scaffolds valid Codex local marketplace and plugin file
     assert.ok(mcp.mcpServers.we_wallpaper_bridge.args[0].endsWith("mcp-server.mjs"));
     assert.ok(fs.existsSync(iconPath));
     assert.ok(fs.readFileSync(skillPath, "utf8").includes("sync_codex_theme"));
+    assert.ok(fs.readFileSync(skillPath, "utf8").includes("open_wallpaper_panel"));
     const hostUser = os.userInfo().username;
     for (const p of [mpPath, pjPath, iconPath, skillPath]) {
       assert.equal(fs.readFileSync(p, "utf8").includes(hostUser), false);
     }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("buildCodexDesktopTheme supports explicit hex overrides and web panel supports import + apply + open_wallpaper_panel", async () => {
+  const overridden = buildCodexDesktopTheme(makeStyleProfile(), {
+    surface: "#121824",
+    ink: "#f2f5ff",
+    accent: "#38bdf8",
+    skill: "#c084fc"
+  });
+  assert.equal(overridden.payload.theme.surface, "#121824");
+  assert.equal(overridden.payload.theme.ink, "#f2f5ff");
+  assert.equal(overridden.payload.theme.accent, "#38bdf8");
+  assert.equal(overridden.payload.theme.semanticColors.skill, "#c084fc");
+
+  const fx = makeFixture();
+  const importedDir = path.join(fx.tmp, "imported");
+  const { server, host } = createControlPanelServer({
+    installDir: fx.wpRoot,
+    importedDir,
+    statePath: fx.statePath,
+    themeDir: fx.themeDir,
+    codexHome: fx.codexHome,
+    disableSampling: true,
+    disableBrowserLaunch: true
+  });
+  await new Promise((resolve) => server.listen(0, host, resolve));
+  const baseUrl = `http://${host}:${server.address().port}`;
+  try {
+    const html = await (await fetch(baseUrl + "/?client=codex")).text();
+    assert.equal(/<select\b/i.test(html), false, "web panel must use zero native <select> tags");
+
+    const badRes = await fetch(baseUrl + "/api/wallpapers/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({
+        filename: "evil.svg",
+        dataBase64: Buffer.from("<svg><script>alert(1)</script></svg>").toString("base64")
+      })
+    });
+    assert.equal(badRes.status, 400);
+
+    const evilRes = await fetch(baseUrl + "/api/wallpapers/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+      body: JSON.stringify({ filename: "x.png", dataBase64: "AAAA" })
+    });
+    assert.equal(evilRes.status, 403);
+
+    const rgba = Buffer.alloc(16 * 16 * 4, 0xff);
+    const pngBuf = encodeRgbaToPng(rgba, 16, 16);
+    const impRes = await fetch(baseUrl + "/api/wallpapers/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({ filename: "my-wall.png", title: "My Imported Art", dataBase64: pngBuf.toString("base64") })
+    });
+    assert.equal(impRes.status, 200);
+    const impData = await impRes.json();
+    assert.equal(impData.imported, true);
+    assert.equal(impData.wallpaper.source, "imported");
+
+    const stateData = await (await fetch(baseUrl + "/api/state")).json();
+    assert.ok(stateData.wallpapers.some((w) => w.id === impData.wallpaper.id));
+
+    const prevRes = await fetch(baseUrl + "/api/preview", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({
+        target: impData.wallpaper.id,
+        codex: { accent: "#38bdf8", opaqueWindows: false }
+      })
+    });
+    assert.equal(prevRes.status, 200);
+    const prevData = await prevRes.json();
+    assert.ok(prevData.codex.codexThemeString.startsWith("codex-theme-v1:"));
+    assert.ok(prevData.wallpaperThumbDataUri.startsWith("data:image/png;base64,"));
+
+    const applyRes = await fetch(baseUrl + "/api/codex/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({ target: impData.wallpaper.id, accent: "#38bdf8", copyToClipboard: false })
+    });
+    assert.equal(applyRes.status, 200);
+    const applyData = await applyRes.json();
+    assert.equal(applyData.status, "synced");
+    assert.ok(fs.existsSync(path.join(fx.codexHome, "themes", "we-companion.tmTheme")));
+
+    const launcherTool = createToolHandler({
+      installDir: fx.wpRoot,
+      importedDir,
+      statePath: fx.statePath,
+      themeDir: fx.themeDir,
+      codexHome: fx.codexHome,
+      disableSampling: true,
+      disableBrowserLaunch: true
+    });
+    const launched = await launcherTool("open_wallpaper_panel", { openBrowser: true, client: "codex" });
+    assert.match(launched.panelUrl, /^http:\/\/127\.0\.0\.1:\d+\/\?client=codex$/);
+    assert.equal(launched.browserOpened, false);
+    const launchedHtml = await (await fetch(launched.panelUrl)).text();
+    assert.ok(launchedHtml.includes("codexApplyBtn"));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(fx.tmp, { recursive: true, force: true });
   }
 });

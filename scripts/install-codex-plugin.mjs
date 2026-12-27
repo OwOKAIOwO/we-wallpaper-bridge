@@ -31,12 +31,12 @@ description: Read local Wallpaper Engine wallpapers, generate matching Codex Des
 
 Use the \`we_wallpaper_bridge\` MCP server tools for all Wallpaper Engine tasks (local-only; never download Workshop items):
 
-1. Inspect the active wallpaper with \`get_current_we_wallpaper\`, or browse installed local wallpapers with \`list_we_wallpapers\`.
-2. Run \`sync_codex_theme\` to generate:
+1. **Recommended (mouse-only, no typing)**: Call \`open_wallpaper_panel\` with \`{ openBrowser: true, client: "codex" }\` to launch the local \`127.0.0.1\` visual Control Panel in the browser. From there the user can import local PNG/JPEG/WebP images with the file picker, tune Codex translucency/contrast/colors with live preview, switch desktop wallpapers, apply Codex CLI \`.tmTheme\` + \`config.toml\`, and auto-copy \`codex-theme-v1:...\` to the clipboard for right-click Paste in Codex Desktop Settings.
+2. Inspect the active wallpaper with \`get_current_we_wallpaper\`, or browse installed/imported local wallpapers with \`list_we_wallpapers\`.
+3. Run \`sync_codex_theme\` (pass \`copyToClipboard: true\` for zero-keyboard paste) to generate:
    - A \`codex-theme-v1:...\` string for **Codex Desktop** (\`Settings > Appearance > Dark/Light Theme > Import\`), defaulting to \`opaqueWindows: false\` so the desktop wallpaper shows through.
    - A TextMate theme file at \`~/.codex/themes/we-companion.tmTheme\` for **Codex CLI** (\`/theme\` -> \`we-companion\`, or pass \`applyCliConfig: true\` to update \`[tui]\` in \`config.toml\`).
-3. Use \`switch_we_wallpaper\` to change the local desktop wallpaper (Windows uses Wallpaper Engine CLI; macOS uses \`osascript\` with the extracted high-res still image).
-4. For interactive sliders and live controls, suggest running \`npm run panel\` in the repo (\`http://127.0.0.1:43196\`).
+4. Use \`switch_we_wallpaper\` to change the local desktop wallpaper (Windows uses Wallpaper Engine CLI; macOS uses \`osascript\` with the extracted high-res still image).
 `;
 
 export function findCodexExecutable(options = {}) {
@@ -146,9 +146,9 @@ export function installCodexPlugin(options = {}) {
       category: "Productivity",
       capabilities: ["Interactive", "Read", "Write"],
       defaultPrompt: [
+        "打开可视化壁纸控制面板（open_wallpaper_panel，openBrowser=true，client='codex'）",
         "Sync my current Wallpaper Engine wallpaper to a Codex Desktop and CLI theme (sync_codex_theme)",
-        "List my locally installed Wallpaper Engine wallpapers",
-        "Inspect the active Wallpaper Engine wallpaper metadata and palette"
+        "List my locally installed Wallpaper Engine wallpapers"
       ]
     }
   };
