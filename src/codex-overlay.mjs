@@ -65,6 +65,47 @@ function normalizeHexList(list, fallback) {
   return out.length ? out : fallback;
 }
 
+export function normalizeAppProfile(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  if (typeof raw.enabled === "boolean") out.enabled = raw.enabled;
+  if (typeof raw.wallpaperId === "string" && raw.wallpaperId.trim()) {
+    out.wallpaperId = raw.wallpaperId.replace(CTRL_RE, "").trim().slice(0, 120);
+  }
+  if (typeof raw.imagePath === "string" && raw.imagePath.trim()) {
+    out.imagePath = path.resolve(raw.imagePath.trim());
+  }
+  if (raw.wallpaperOpacity !== undefined && raw.wallpaperOpacity !== null) {
+    const n = Number(raw.wallpaperOpacity);
+    if (Number.isFinite(n)) out.wallpaperOpacity = Number(Math.max(0, Math.min(0.45, n)).toFixed(2));
+  }
+  if (raw.centerMask !== undefined && raw.centerMask !== null) {
+    const n = Number(raw.centerMask);
+    if (Number.isFinite(n)) out.centerMask = Number(Math.max(0, Math.min(0.9, n)).toFixed(2));
+  }
+  if (typeof raw.motionEnabled === "boolean") out.motionEnabled = raw.motionEnabled;
+  if (raw.motionIntensity !== undefined && raw.motionIntensity !== null) {
+    const n = Number(raw.motionIntensity);
+    if (Number.isFinite(n)) out.motionIntensity = Number(Math.max(0, Math.min(1, n)).toFixed(2));
+  }
+  if (typeof raw.effectStyle === "string") {
+    const st = raw.effectStyle.trim().toLowerCase();
+    if (CHAT_EFFECT_STYLES.includes(st)) out.effectStyle = st;
+  }
+  if (Array.isArray(raw.palette) && raw.palette.length) {
+    out.palette = normalizeHexList(raw.palette, []);
+    if (out.palette.length === 0) delete out.palette;
+  }
+  if (Array.isArray(raw.accents) && raw.accents.length) {
+    out.accents = normalizeHexList(raw.accents, []);
+    if (out.accents.length === 0) delete out.accents;
+  }
+  if (typeof raw.title === "string" && raw.title.trim()) {
+    out.title = raw.title.replace(CTRL_RE, "").trim().slice(0, 80);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 export function normalizeTargetApps(list, fallback = DEFAULT_OVERLAY_APPS) {
   if (!Array.isArray(list)) {
     return fallback.map((a) => ({ ...a }));
@@ -92,9 +133,56 @@ export function normalizeTargetApps(list, fallback = DEFAULT_OVERLAY_APPS) {
       .replace(CTRL_RE, "")
       .trim()
       .slice(0, 80) || proc;
-    out.push({ processName: proc, titleContains, label });
+    const profile = normalizeAppProfile(item.profile);
+    out.push(profile ? { processName: proc, titleContains, label, profile } : { processName: proc, titleContains, label });
   }
   return out;
+}
+
+export function updateAppOverlayProfile(match, profilePatch = {}, overridePath) {
+  const target = resolveCodexOverlayConfigPath(overridePath);
+  const current = readCodexOverlayConfig(target);
+  const proc = String(match?.processName || "")
+    .replace(CTRL_RE, "")
+    .trim()
+    .replace(/\.exe$/i, "")
+    .slice(0, 80);
+  if (!proc) {
+    throw Object.assign(new Error("processName is required"), { statusCode: 400 });
+  }
+  const titleContains = String(match?.titleContains || "")
+    .replace(CTRL_RE, "")
+    .trim()
+    .slice(0, 120);
+  const matchKey = `${proc.toLowerCase()}|${titleContains.toLowerCase()}`;
+  const list = (current.targetApps || []).map((a) => ({ ...a }));
+  const idx = list.findIndex(
+    (a) => `${String(a.processName || "").toLowerCase()}|${String(a.titleContains || "").toLowerCase()}` === matchKey
+  );
+  const label = String(match?.label || (idx >= 0 ? list[idx].label : proc) || proc)
+    .replace(CTRL_RE, "")
+    .trim()
+    .slice(0, 80) || proc;
+
+  if (profilePatch === null || match?.resetProfile === true) {
+    if (idx >= 0) {
+      delete list[idx].profile;
+    } else {
+      list.push({ processName: proc, titleContains, label });
+    }
+  } else {
+    const prevProfile = idx >= 0 && list[idx].profile ? list[idx].profile : {};
+    const mergedProfile = normalizeAppProfile({ ...prevProfile, ...profilePatch });
+    if (idx >= 0) {
+      list[idx] = mergedProfile
+        ? { processName: list[idx].processName, titleContains: list[idx].titleContains, label, profile: mergedProfile }
+        : { processName: list[idx].processName, titleContains: list[idx].titleContains, label };
+    } else {
+      list.push(mergedProfile ? { processName: proc, titleContains, label, profile: mergedProfile } : { processName: proc, titleContains, label });
+    }
+  }
+
+  return writeCodexOverlayConfig({ targetApps: list }, target);
 }
 
 export function normalizeCodexOverlayConfig(input = {}, base = {}) {

@@ -22,6 +22,7 @@ import { SUPPORTED_NATIVE_AGENTS, syncNativeAgentThemes } from "./agent-themes.m
 import {
   listRunningOverlayApps,
   readCodexOverlayConfig,
+  updateAppOverlayProfile,
   writeCodexOverlayConfig
 } from "./codex-overlay.mjs";
 import { prepareCloneAssets } from "./clone-renderer.mjs";
@@ -421,9 +422,10 @@ const TOOLS = [
       properties: {
         action: {
           type: "string",
-          enum: ["get", "list_apps", "set", "add_app", "remove_app"],
+          enum: ["get", "list_apps", "set", "add_app", "remove_app", "set_app_config"],
           description: "Operation to perform (default get)."
         },
+        resetProfile: { type: "boolean", description: "Clear per-app profile overrides on set_app_config." },
         target: { type: "string", description: "Optional local wallpaper id or path when updating overlay art/colors." },
         targetApps: {
           type: "array",
@@ -1015,21 +1017,46 @@ export function createToolHandler(options = {}) {
         const overlayInput = args.overlay && typeof args.overlay === "object" ? args.overlay : {};
         const overlayImagePath =
           hd?.imagePath && fs.existsSync(hd.imagePath) ? hd.imagePath : wp.previewPath || "";
-        const overlayWrite = writeCodexOverlayConfig(
-          {
-            enabled: typeof overlayInput.enabled === "boolean" ? overlayInput.enabled : undefined,
-            imagePath: overlayImagePath,
-            wallpaperOpacity: overlayInput.wallpaperOpacity,
-            centerMask: overlayInput.centerMask,
-            motionEnabled:
-              typeof overlayInput.motionEnabled === "boolean" ? overlayInput.motionEnabled : undefined,
-            motionIntensity: overlayInput.motionIntensity ?? recMotion?.chatMotionIntensity,
-            effectStyle: overlayInput.effectStyle ?? recMotion?.chatEffectStyle,
-            palette: styleProfile.palette,
-            accents: styleProfile.accents,
-            title: wp.title,
-            ...(Array.isArray(overlayInput.targetApps) ? { targetApps: overlayInput.targetApps } : {})
-          },
+        const curOvl = readCodexOverlayConfig(options.codexOverlayPath);
+        const codexProfilePatch = {
+          enabled: typeof overlayInput.enabled === "boolean" ? overlayInput.enabled : undefined,
+          wallpaperId: wp.id,
+          imagePath: overlayImagePath,
+          wallpaperOpacity: overlayInput.wallpaperOpacity,
+          centerMask: overlayInput.centerMask,
+          motionEnabled:
+            typeof overlayInput.motionEnabled === "boolean" ? overlayInput.motionEnabled : undefined,
+          motionIntensity: overlayInput.motionIntensity ?? recMotion?.chatMotionIntensity,
+          effectStyle: overlayInput.effectStyle ?? recMotion?.chatEffectStyle,
+          palette: styleProfile.palette,
+          accents: styleProfile.accents,
+          title: wp.title
+        };
+        if (Array.isArray(overlayInput.targetApps)) {
+          writeCodexOverlayConfig({ targetApps: overlayInput.targetApps }, options.codexOverlayPath);
+        }
+        const needGlobalSeed = !curOvl.imagePath;
+        if (needGlobalSeed) {
+          writeCodexOverlayConfig(
+            {
+              enabled: codexProfilePatch.enabled,
+              imagePath: codexProfilePatch.imagePath,
+              wallpaperOpacity: codexProfilePatch.wallpaperOpacity,
+              centerMask: codexProfilePatch.centerMask,
+              motionEnabled: codexProfilePatch.motionEnabled,
+              motionIntensity: codexProfilePatch.motionIntensity,
+              effectStyle: codexProfilePatch.effectStyle,
+              palette: codexProfilePatch.palette,
+              accents: codexProfilePatch.accents,
+              title: codexProfilePatch.title
+            },
+            options.codexOverlayPath
+          );
+        }
+        updateAppOverlayProfile({ processName: "Codex", label: "Codex" }, codexProfilePatch, options.codexOverlayPath);
+        const overlayWrite = updateAppOverlayProfile(
+          { processName: "ChatGPT", label: "Codex / ChatGPT" },
+          codexProfilePatch,
           options.codexOverlayPath
         );
         return {
@@ -1139,6 +1166,42 @@ export function createToolHandler(options = {}) {
           return {
             overlayConfigPath: options.codexOverlayPath || undefined,
             overlay: current
+          };
+        }
+        if (action === "set_app_config") {
+          const match = {
+            processName: args.processName,
+            titleContains: args.titleContains || "",
+            label: args.label,
+            resetProfile: Boolean(args.resetProfile)
+          };
+          if (args.resetProfile) {
+            const written = updateAppOverlayProfile(match, null, options.codexOverlayPath);
+            return {
+              status: "updated",
+              overlayConfigPath: written.configPath,
+              overlay: written.config
+            };
+          }
+          const profilePatch = {};
+          for (const k of ["enabled", "wallpaperOpacity", "centerMask", "motionEnabled", "motionIntensity", "effectStyle"]) {
+            if (args[k] !== undefined) profilePatch[k] = args[k];
+          }
+          if (args.target) {
+            const wp = resolveWallpaperTarget(env, args.target, "Monitor0");
+            const styleProfile = getStyleProfileCached(wp, getBridgeState(statePath).visual);
+            const hd = resolveHighResSourceImage(wp, { disableTexExtract: Boolean(options.disableSampling) });
+            profilePatch.wallpaperId = wp.id;
+            profilePatch.imagePath = hd?.imagePath && fs.existsSync(hd.imagePath) ? hd.imagePath : wp.previewPath || "";
+            profilePatch.palette = styleProfile.palette;
+            profilePatch.accents = styleProfile.accents;
+            profilePatch.title = wp.title;
+          }
+          const written = updateAppOverlayProfile(match, profilePatch, options.codexOverlayPath);
+          return {
+            status: "updated",
+            overlayConfigPath: written.configPath,
+            overlay: written.config
           };
         }
         const patch = {};

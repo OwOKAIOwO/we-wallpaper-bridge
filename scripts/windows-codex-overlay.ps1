@@ -24,10 +24,25 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace WeWallpaperBridge {
+  public class AppProfile {
+    public bool? enabled = null;
+    public string wallpaperId = null;
+    public string imagePath = null;
+    public double? wallpaperOpacity = null;
+    public double? centerMask = null;
+    public bool? motionEnabled = null;
+    public double? motionIntensity = null;
+    public string effectStyle = null;
+    public string[] palette = null;
+    public string[] accents = null;
+    public string title = null;
+  }
+
   public class TargetApp {
     public string processName = "";
     public string titleContains = "";
     public string label = "";
+    public AppProfile profile = null;
   }
 
   public class OverlayConfig {
@@ -274,6 +289,33 @@ namespace WeWallpaperBridge {
     }
 
     void SyncZOrder(OverlayNative.RECT rect) {
+      bool isTargetFg = (OverlayNative.GetForegroundWindow() == TargetHwnd);
+      bool targetTopmost = (OverlayNative.GetWindowLong(TargetHwnd, OverlayNative.GWL_EXSTYLE) & OverlayNative.WS_EX_TOPMOST) != 0;
+      bool shouldBeTopmost = isTargetFg || targetTopmost;
+      bool curTopmost = (OverlayNative.GetWindowLong(Handle, OverlayNative.GWL_EXSTYLE) & OverlayNative.WS_EX_TOPMOST) != 0;
+
+      if (shouldBeTopmost) {
+        if (!curTopmost) {
+          IntPtr prevTop = GetPrevVisibleWindow(TargetHwnd);
+          uint showFlags = OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE | (isShown ? 0u : OverlayNative.SWP_SHOWWINDOW);
+          OverlayNative.SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, showFlags);
+          if (prevTop != IntPtr.Zero && prevTop != Handle && (OverlayNative.GetWindowLong(prevTop, OverlayNative.GWL_EXSTYLE) & OverlayNative.WS_EX_TOPMOST) != 0) {
+            OverlayNative.SetWindowPos(Handle, prevTop, 0, 0, 0, 0, OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE);
+          }
+          isShown = true;
+          return;
+        }
+        if (!isShown) {
+          OverlayNative.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOZORDER | OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_SHOWWINDOW);
+          isShown = true;
+        }
+        return;
+      }
+
+      if (curTopmost) {
+        OverlayNative.SetWindowPos(Handle, new IntPtr(-2), 0, 0, 0, 0, OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE);
+      }
+
       IntPtr prev = GetPrevVisibleWindow(TargetHwnd);
       if (prev == Handle) {
         if (!isShown) {
@@ -282,13 +324,9 @@ namespace WeWallpaperBridge {
         }
         return;
       }
-      bool targetTopmost = (OverlayNative.GetWindowLong(TargetHwnd, OverlayNative.GWL_EXSTYLE) & OverlayNative.WS_EX_TOPMOST) != 0;
-      bool prevTopmost = prev != IntPtr.Zero && (OverlayNative.GetWindowLong(prev, OverlayNative.GWL_EXSTYLE) & OverlayNative.WS_EX_TOPMOST) != 0;
       IntPtr insertAfter = IntPtr.Zero;
-      if (prev != IntPtr.Zero && prevTopmost == targetTopmost) {
+      if (prev != IntPtr.Zero && (OverlayNative.GetWindowLong(prev, OverlayNative.GWL_EXSTYLE) & OverlayNative.WS_EX_TOPMOST) == 0) {
         insertAfter = prev;
-      } else if (targetTopmost) {
-        insertAfter = new IntPtr(-1);
       }
       uint flags = OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE | (isShown ? 0u : OverlayNative.SWP_SHOWWINDOW);
       OverlayNative.SetWindowPos(Handle, insertAfter, 0, 0, 0, 0, flags);
@@ -423,9 +461,9 @@ namespace WeWallpaperBridge {
     DateTime lastConfigWrite = DateTime.MinValue;
     DateTime lastProcessScan = DateTime.MinValue;
     List<IntPtr> cachedTargets = new List<IntPtr>();
+    readonly Dictionary<string, Image> imageCache = new Dictionary<string, Image>(StringComparer.OrdinalIgnoreCase);
+    readonly List<MemoryStream> imageStreams = new List<MemoryStream>();
     Color[] accentColors = new Color[] { Color.FromArgb(110, 162, 255), Color.FromArgb(155, 135, 245), Color.FromArgb(56, 189, 248) };
-    string sharedImagePath = "";
-    Image sharedImage = null;
 
     public CodexOverlayForm(string configFile) {
       configPath = configFile;
@@ -473,19 +511,42 @@ namespace WeWallpaperBridge {
       return fallback;
     }
 
-    void ReloadSharedImage(string imgPath) {
+    Image GetCachedImage(string imgPath) {
       string p = imgPath ?? "";
-      if (p == sharedImagePath) return;
-      sharedImagePath = p;
-      if (sharedImage != null) { sharedImage.Dispose(); sharedImage = null; }
-      if (string.IsNullOrEmpty(p) || !File.Exists(p)) return;
+      if (string.IsNullOrEmpty(p) || !File.Exists(p)) return null;
+      Image existing;
+      if (imageCache.TryGetValue(p, out existing)) return existing;
+      if (imageCache.Count >= 12) {
+        DisposeImageCache();
+      }
       try {
         byte[] raw = File.ReadAllBytes(p);
         MemoryStream ms = new MemoryStream(raw);
-        sharedImage = Image.FromStream(ms);
+        Image img = Image.FromStream(ms);
+        imageCache[p] = img;
+        imageStreams.Add(ms);
+        return img;
       } catch {
-        sharedImage = null;
+        return null;
       }
+    }
+
+    void DisposeImageCache() {
+      foreach (Image img in imageCache.Values) {
+        try { img.Dispose(); } catch { }
+      }
+      imageCache.Clear();
+      foreach (MemoryStream ms in imageStreams) {
+        try { ms.Dispose(); } catch { }
+      }
+      imageStreams.Clear();
+    }
+
+    Color[] ParseAccents(string[] hexList, Color[] fallback) {
+      if (hexList == null || hexList.Length == 0) return fallback;
+      Color[] next = new Color[hexList.Length];
+      for (int i = 0; i < hexList.Length; i++) next[i] = ParseHex(hexList[i], Color.FromArgb(110, 162, 255));
+      return next;
     }
 
     void ReloadConfig(bool force) {
@@ -498,12 +559,7 @@ namespace WeWallpaperBridge {
         OverlayConfig parsed = serializer.Deserialize<OverlayConfig>(json);
         if (parsed == null) return;
         cfg = parsed;
-        if (cfg.accents != null && cfg.accents.Length > 0) {
-          Color[] next = new Color[cfg.accents.Length];
-          for (int i = 0; i < cfg.accents.Length; i++) next[i] = ParseHex(cfg.accents[i], Color.FromArgb(110, 162, 255));
-          accentColors = next;
-        }
-        ReloadSharedImage(cfg.imagePath);
+        accentColors = ParseAccents(cfg.accents, accentColors);
         foreach (OverlaySurfaceForm sf in surfaces.Values) sf.InvalidateStatic();
         lastProcessScan = DateTime.MinValue;
       } catch { }
@@ -540,8 +596,9 @@ namespace WeWallpaperBridge {
       return false;
     }
 
-    bool WindowMatchesTargets(IntPtr hWnd, TargetApp[] targets, out OverlayNative.RECT rect) {
+    bool WindowMatchesTargets(IntPtr hWnd, TargetApp[] targets, out OverlayNative.RECT rect, out TargetApp matched) {
       rect = new OverlayNative.RECT();
+      matched = null;
       if (hWnd == IntPtr.Zero || hWnd == Handle || IsSurfaceHandle(hWnd) || !OverlayNative.IsWindowVisible(hWnd) || OverlayNative.IsIconic(hWnd)) return false;
       if (!OverlayNative.GetWindowRect(hWnd, out rect) || (rect.Right - rect.Left) < 240 || (rect.Bottom - rect.Top) < 180) return false;
       string title = ReadWindowTitle(hWnd);
@@ -566,6 +623,7 @@ namespace WeWallpaperBridge {
             title.IndexOf(t.titleContains, StringComparison.OrdinalIgnoreCase) < 0) {
           continue;
         }
+        matched = t;
         return true;
       }
       return false;
@@ -580,7 +638,8 @@ namespace WeWallpaperBridge {
 
         IntPtr fg = OverlayNative.GetForegroundWindow();
         OverlayNative.RECT dummy;
-        if (fg != IntPtr.Zero && WindowMatchesTargets(fg, targets, out dummy)) {
+        TargetApp dummyTarget;
+        if (fg != IntPtr.Zero && WindowMatchesTargets(fg, targets, out dummy, out dummyTarget)) {
           seen.Add(fg);
           found.Add(fg);
         }
@@ -595,7 +654,7 @@ namespace WeWallpaperBridge {
               try {
                 if (found.Count >= MAX_OVERLAY_WINDOWS) break;
                 IntPtr h = p.MainWindowHandle;
-                if (h != IntPtr.Zero && !seen.Contains(h) && WindowMatchesTargets(h, targets, out dummy)) {
+                if (h != IntPtr.Zero && !seen.Contains(h) && WindowMatchesTargets(h, targets, out dummy, out dummyTarget)) {
                   seen.Add(h);
                   found.Add(h);
                 }
@@ -640,7 +699,36 @@ namespace WeWallpaperBridge {
       double t = clock.Elapsed.TotalSeconds;
       foreach (IntPtr hwnd in active) {
         OverlayNative.RECT rect;
-        if (!WindowMatchesTargets(hwnd, targets, out rect)) {
+        TargetApp matched;
+        if (!WindowMatchesTargets(hwnd, targets, out rect, out matched)) {
+          if (surfaces.ContainsKey(hwnd)) surfaces[hwnd].HideSurface();
+          continue;
+        }
+        OverlayConfig eff = cfg;
+        string effImgPath = cfg.imagePath ?? "";
+        Color[] effAccents = accentColors;
+        if (matched != null && matched.profile != null) {
+          AppProfile pr = matched.profile;
+          if (pr.enabled.HasValue && !pr.enabled.Value) {
+            if (surfaces.ContainsKey(hwnd)) surfaces[hwnd].HideSurface();
+            continue;
+          }
+          eff = new OverlayConfig {
+            enabled = true,
+            imagePath = !string.IsNullOrEmpty(pr.imagePath) ? pr.imagePath : cfg.imagePath,
+            wallpaperOpacity = pr.wallpaperOpacity.HasValue ? pr.wallpaperOpacity.Value : cfg.wallpaperOpacity,
+            centerMask = pr.centerMask.HasValue ? pr.centerMask.Value : cfg.centerMask,
+            motionEnabled = pr.motionEnabled.HasValue ? pr.motionEnabled.Value : cfg.motionEnabled,
+            motionIntensity = pr.motionIntensity.HasValue ? pr.motionIntensity.Value : cfg.motionIntensity,
+            effectStyle = !string.IsNullOrEmpty(pr.effectStyle) ? pr.effectStyle : cfg.effectStyle,
+            palette = (pr.palette != null && pr.palette.Length > 0) ? pr.palette : cfg.palette,
+            accents = (pr.accents != null && pr.accents.Length > 0) ? pr.accents : cfg.accents,
+            title = !string.IsNullOrEmpty(pr.title) ? pr.title : cfg.title
+          };
+          effImgPath = eff.imagePath ?? "";
+          effAccents = ParseAccents(eff.accents, accentColors);
+        }
+        if (eff.wallpaperOpacity <= 0.005 && (!eff.motionEnabled || eff.motionIntensity <= 0.01)) {
           if (surfaces.ContainsKey(hwnd)) surfaces[hwnd].HideSurface();
           continue;
         }
@@ -649,14 +737,14 @@ namespace WeWallpaperBridge {
           sf = new OverlaySurfaceForm(hwnd);
           surfaces[hwnd] = sf;
         }
-        sf.UpdateSurface(rect, cfg, sharedImage, sharedImagePath, accentColors, particles, t);
+        sf.UpdateSurface(rect, eff, GetCachedImage(effImgPath), effImgPath, effAccents, particles, t);
       }
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e) {
       timer.Stop();
       ClearSurfaces();
-      if (sharedImage != null) { sharedImage.Dispose(); sharedImage = null; }
+      DisposeImageCache();
       base.OnFormClosed(e);
     }
 

@@ -278,6 +278,14 @@ const HTML_UI = `<!doctype html>
   }
   .status.ok { border-color: rgba(74, 222, 128, 0.4); color: #bbf7d0; }
   .status.err { border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
+  .app-strip {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 10px;
+    border-radius: 12px; background: var(--glass-bg); border: 1px solid var(--line);
+    backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
+    box-shadow: var(--glass-shadow); position: relative; z-index: 2;
+  }
+  .app-strip-lbl { font-size: 11px; color: var(--muted); margin-right: 2px; }
+  .app-tab-badge { font-size: 9.5px; padding: 1px 5px; border-radius: 999px; background: rgba(74,222,128,0.2); color: #bbf7d0; }
 </style>
 </head>
 <body>
@@ -318,6 +326,8 @@ const HTML_UI = `<!doctype html>
       <button id="importBtn" type="button" data-i18n="importBtn"></button>
     </div>
   </div>
+
+  <div id="appTabStrip" class="app-strip"></div>
 
   <div id="codexView" class="view-panel">
     <div class="preview-card">
@@ -426,6 +436,72 @@ const HTML_UI = `<!doctype html>
             <button type="button" data-code="solarized">solarized</button>
             <button type="button" data-code="github">github</button>
             <button type="button" data-code="codex">codex</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="appConfigView" class="view-panel">
+    <div class="preview-card">
+      <div class="preview-bar">
+        <strong id="appCfgHeading">App</strong>
+        <div class="actions">
+          <button id="appResetProfileBtn" type="button" data-i18n="appResetGlobal"></button>
+          <button id="appSaveBtn" type="button" class="primary" data-i18n="appSaveBtn"></button>
+        </div>
+      </div>
+      <div class="stage-wrap">
+        <div id="appStage" class="stage">
+          <img id="appBgImg" class="stage-bg-img" alt=""/>
+          <div id="appFx" class="codex-fx"><div id="appOrbA" class="orb" style="width:52%;height:52%;left:8%;top:6%;"></div><div id="appOrbB" class="orb b" style="width:48%;height:48%;right:6%;bottom:6%;"></div></div>
+          <div class="codex-win" style="background:rgba(16,24,46,0.68);">
+            <div class="codex-sb" style="background:rgba(12,18,36,0.52);">
+              <div id="appMockTitle" class="codex-sb-title">App</div>
+              <div id="appMockWp" class="codex-sb-item"></div>
+            </div>
+            <div class="codex-main">
+              <div class="codex-hdr">
+                <span style="font-weight:650;" data-i18n="appMockPreview"></span>
+                <span id="appMockMode" class="codex-badge">overlay</span>
+              </div>
+              <div class="codex-diff">
+                <div id="appMockProc">processName</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2 data-i18n="appCardSettings"></h2>
+        <div class="range-hint" data-i18n="appWallpaperHint"></div>
+        <label class="toggle"><span data-i18n="appEnableLabel"></span><input id="appEnabled" type="checkbox" checked/></label>
+        <div class="row">
+          <div class="label"><span data-i18n="codexOverlayOpacity"></span><span class="val" id="v_appOpacity">18%</span></div>
+          <input id="appOpacity" type="range" min="0" max="0.42" step="0.01" value="0.18"/>
+          <div class="range-rec" aria-hidden="true"><div class="range-rec-band"></div></div>
+          <div id="appOpacityHint" class="range-hint"></div>
+        </div>
+        <div class="row">
+          <div class="label"><span data-i18n="codexOverlayMask"></span><span class="val" id="v_appMask">50%</span></div>
+          <input id="appMask" type="range" min="0" max="0.9" step="0.05" value="0.5"/>
+          <div class="range-hint" data-i18n="codexOverlayMaskRec"></div>
+        </div>
+        <label class="toggle"><span data-i18n="codexOverlayMotion"></span><input id="appMotion" type="checkbox" checked/></label>
+        <div class="row">
+          <div class="label"><span data-i18n="codexOverlayIntensity"></span><span class="val" id="v_appIntensity">78%</span></div>
+          <input id="appIntensity" type="range" min="0" max="1" step="0.05" value="0.78"/>
+        </div>
+        <div class="row">
+          <div class="label"><span data-i18n="chatEffectStyle"></span></div>
+          <div id="appStyleSeg" class="pill-seg">
+            <button type="button" data-style="aurora_motes" class="active" data-i18n="styleAurora"></button>
+            <button type="button" data-style="particles" data-i18n="styleParticles"></button>
+            <button type="button" data-style="streams" data-i18n="styleStreams"></button>
+            <button type="button" data-style="minimal" data-i18n="styleMinimal"></button>
           </div>
         </div>
       </section>
@@ -593,6 +669,11 @@ const I18N = {
     agentsHint: "有官方主题配置文件的 Agent/编辑器可直接写入原生配色；无法热换底图的桌面端可继续套用左侧叠加层。",
     agentsAlsoOverlay: "同时把当前壁纸配色更新到实时叠加层",
     agentsSyncBtn: "一键同步原生配色", agentsSynced: "已同步原生配色：", agentsNone: "请至少勾选一个目标 Agent。",
+    appStripLabel: "独立应用配置：", appCustomBadge: "独立", appResetGlobal: "恢复跟随全局",
+    appSaveBtn: "一键更新此应用", appCardSettings: "此应用专属壁纸与动效参数",
+    appWallpaperHint: "直接在右上角壁纸下拉菜单选择即可绑定到此应用，不会影响 Codex 或其他应用。",
+    appEnableLabel: "启用此应用叠加层", appMockPreview: "独立叠加层实时预览",
+    appSavedPrefix: "已保存独立配置：", appResetDone: "已恢复跟随全局默认：",
     desktopSwitched: " | 已切换桌面壁纸", desktopFail: " | 桌面壁纸切换未完成：", errPrefix: "错误："
   },
   en: {
@@ -639,6 +720,11 @@ const I18N = {
     agentsHint: "Write official native theme configs for CLI agents and editors; use the overlay on the left for desktop apps without background hooks.",
     agentsAlsoOverlay: "Also refresh live overlay with active wallpaper",
     agentsSyncBtn: "Sync Native Themes", agentsSynced: "Synced native themes: ", agentsNone: "Select at least one agent first.",
+    appStripLabel: "Per-App Profiles:", appCustomBadge: "custom", appResetGlobal: "Follow Global",
+    appSaveBtn: "Update This App", appCardSettings: "Per-App Wallpaper & Motion Settings",
+    appWallpaperHint: "Pick a wallpaper in the top-right dropdown to bind it to this app without changing Codex or other apps.",
+    appEnableLabel: "Enable overlay for this app", appMockPreview: "Per-app live overlay preview",
+    appSavedPrefix: "Saved custom profile for ", appResetDone: "Reset to global defaults: ",
     desktopSwitched: " | desktop wallpaper switched", desktopFail: " | desktop switch skipped: ", errPrefix: "Error: "
   }
 };
@@ -649,6 +735,9 @@ let clientTab = ["codex", "apps", "antigravity"].includes(params.get("client")) 
 let targetApps = [];
 let presetApps = [];
 let runningApps = [];
+let activeAppKey = "";
+let appEffectStyle = "aurora_motes";
+let globalOverlay = {};
 let languagePref = "auto";
 let systemLocale = "";
 let wallpapers = [];
@@ -690,16 +779,99 @@ function applyLang() {
   setActiveBtn("langSeg", "data-lang", languagePref);
   updateReadouts();
   renderPicker();
+  renderAppStrip();
   renderAppsUi();
+  if (clientTab === "app") renderAppConfigView();
 }
 
 function setClient(c) {
-  clientTab = c === "antigravity" ? "antigravity" : (c === "apps" ? "apps" : "codex");
-  setActiveBtn("clientSeg", "data-client", clientTab);
+  if (c === "app") {
+    clientTab = "app";
+  } else {
+    clientTab = c === "antigravity" ? "antigravity" : (c === "apps" ? "apps" : "codex");
+    activeAppKey = "";
+  }
+  setActiveBtn("clientSeg", "data-client", clientTab === "app" ? "" : clientTab);
   $("codexView").className = "view-panel" + (clientTab === "codex" ? " active" : "");
+  $("appConfigView").className = "view-panel" + (clientTab === "app" ? " active" : "");
   $("appsView").className = "view-panel" + (clientTab === "apps" ? " active" : "");
   $("agyView").className = "view-panel" + (clientTab === "antigravity" ? " active" : "");
+  renderAppStrip();
   if (clientTab === "apps" && runningApps.length === 0) refreshApps().catch(() => {});
+  if (clientTab === "app") renderAppConfigView();
+}
+
+function getActiveAppObj() {
+  return targetApps.find((a) => appKey(a) === activeAppKey) || null;
+}
+
+function openAppConfig(appObj) {
+  if (!appObj) return;
+  activeAppKey = appKey(appObj);
+  const pr = appObj.profile || {};
+  $("appEnabled").checked = pr.enabled !== undefined ? Boolean(pr.enabled) : (globalOverlay.enabled !== false);
+  $("appOpacity").value = String(pr.wallpaperOpacity !== undefined ? pr.wallpaperOpacity : (globalOverlay.wallpaperOpacity ?? 0.18));
+  $("appMask").value = String(pr.centerMask !== undefined ? pr.centerMask : (globalOverlay.centerMask ?? 0.5));
+  $("appMotion").checked = pr.motionEnabled !== undefined ? Boolean(pr.motionEnabled) : (globalOverlay.motionEnabled !== false);
+  $("appIntensity").value = String(pr.motionIntensity !== undefined ? pr.motionIntensity : (globalOverlay.motionIntensity ?? 0.78));
+  appEffectStyle = pr.effectStyle || globalOverlay.effectStyle || "aurora_motes";
+  setActiveBtn("appStyleSeg", "data-style", appEffectStyle);
+  if (pr.wallpaperId) {
+    selectedTarget = pr.wallpaperId;
+    renderPicker();
+    schedulePreview();
+  }
+  updateReadouts();
+  setClient("app");
+}
+
+function renderAppStrip() {
+  const strip = $("appTabStrip");
+  if (!strip) return;
+  strip.replaceChildren();
+  const lbl = document.createElement("span");
+  lbl.className = "app-strip-lbl";
+  lbl.textContent = t().appStripLabel;
+  strip.appendChild(lbl);
+  for (const a of targetApps) {
+    const k = appKey(a);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip" + (clientTab === "app" && activeAppKey === k ? " active" : "");
+    const sp = document.createElement("span");
+    sp.textContent = (a.label || a.processName) + (a.titleContains ? " · " + a.titleContains : "");
+    b.appendChild(sp);
+    if (a.profile) {
+      const bd = document.createElement("span");
+      bd.className = "app-tab-badge";
+      bd.textContent = t().appCustomBadge;
+      b.appendChild(bd);
+    }
+    b.addEventListener("click", () => openAppConfig(a));
+    strip.appendChild(b);
+  }
+}
+
+function renderAppConfigView() {
+  const appObj = getActiveAppObj();
+  if (!appObj) { setClient("apps"); return; }
+  const pr = appObj.profile || {};
+  const label = appObj.label || appObj.processName;
+  $("appCfgHeading").textContent = label + " (" + appObj.processName + ")";
+  $("appMockTitle").textContent = label;
+  $("appMockProc").textContent = "process: " + appObj.processName + (appObj.titleContains ? " | title~" + appObj.titleContains : "");
+  const wpObj = wallpapers.find((w) => w.id === selectedTarget);
+  $("appMockWp").textContent = wpObj ? wpObj.title : (pr.title || (currentWp ? currentWp.title : ""));
+  $("appMockMode").textContent = pr.effectStyle || appEffectStyle;
+  if (lastPreview?.wallpaperThumbDataUri) $("appBgImg").src = lastPreview.wallpaperThumbDataUri;
+  const ovOn = $("appEnabled").checked;
+  const op = ovOn ? Number($("appOpacity").value) : 0;
+  $("appBgImg").style.opacity = String(ovOn ? Math.min(1, 0.35 + op * 1.45) : 0.18);
+  const fxOn = ovOn && $("appMotion").checked;
+  $("appFx").style.opacity = fxOn ? String(Number($("appIntensity").value)) : "0";
+  const acc = lastPreview?.codex?.accents || pr.accents || ["#6ea2ff", "#9b87f5"];
+  $("appOrbA").style.background = acc[0] || "#6ea2ff";
+  $("appOrbB").style.background = acc[1] || "#9b87f5";
 }
 
 function appKey(a) {
@@ -841,6 +1013,18 @@ function updateReadouts() {
   }
   $("v_codexOverlayMask").textContent = Math.round(Number($("codexOverlayMask").value) * 100) + "%";
   $("v_codexOverlayIntensity").textContent = Math.round(Number($("codexOverlayIntensity").value) * 100) + "%";
+  if ($("appOpacity")) {
+    const aOp = Number($("appOpacity").value);
+    $("v_appOpacity").textContent = Math.round(aOp * 100) + "%";
+    const aHint = $("appOpacityHint");
+    if (aHint) {
+      const hi = aOp > 0.22;
+      aHint.textContent = hi ? t().codexOverlayOpacityHigh : t().codexOverlayOpacityRec;
+      aHint.className = hi ? "range-hint warn" : "range-hint";
+    }
+    $("v_appMask").textContent = Math.round(Number($("appMask").value) * 100) + "%";
+    $("v_appIntensity").textContent = Math.round(Number($("appIntensity").value) * 100) + "%";
+  }
 }
 
 function collectVisual() {
@@ -956,6 +1140,7 @@ async function requestPreview() {
     lastPreview = data;
     renderCodexPreview(data);
     renderAgyPreview(data);
+    if (clientTab === "app") renderAppConfigView();
   } catch (err) {
     setStatus(t().errPrefix + err.message, "err");
   }
@@ -986,6 +1171,7 @@ function fillForm(state) {
   wallpapers = state.wallpapers || [];
   currentWp = state.current?.monitors?.Monitor0?.wallpaper || wallpapers[0] || null;
   if (state.codexOverlay) {
+    globalOverlay = state.codexOverlay;
     $("codexOverlayEnabled").checked = state.codexOverlay.enabled !== false;
     if (state.codexOverlay.wallpaperOpacity !== undefined) $("codexOverlayOpacity").value = String(state.codexOverlay.wallpaperOpacity);
     if (state.codexOverlay.centerMask !== undefined) $("codexOverlayMask").value = String(state.codexOverlay.centerMask);
@@ -1150,11 +1336,72 @@ $("appsApplyBtn").addEventListener("click", async () => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
     targetApps = data.overlay?.targetApps || targetApps;
+    renderAppStrip();
     renderAppsUi();
     setStatus(t().appsSaved + targetApps.map((a) => a.label || a.processName).join(", "), "ok");
   } catch (err) {
     setStatus(t().errPrefix + err.message, "err");
   } finally { $("appsApplyBtn").disabled = false; }
+});
+$("appStyleSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { appEffectStyle = b.getAttribute("data-style"); setActiveBtn("appStyleSeg", "data-style", appEffectStyle); renderAppConfigView(); } });
+for (const id of ["appEnabled","appMotion","appOpacity","appMask","appIntensity"]) {
+  $(id).addEventListener($(id).type === "range" ? "input" : "change", () => { updateReadouts(); renderAppConfigView(); });
+}
+$("appSaveBtn").addEventListener("click", async () => {
+  const appObj = getActiveAppObj();
+  if (!appObj) return;
+  $("appSaveBtn").disabled = true; setStatus(t().syncing);
+  try {
+    const res = await fetch("/api/overlay/app-config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        processName: appObj.processName,
+        titleContains: appObj.titleContains || "",
+        label: appObj.label || appObj.processName,
+        target: selectedTarget || undefined,
+        enabled: $("appEnabled").checked,
+        wallpaperOpacity: Number($("appOpacity").value),
+        centerMask: Number($("appMask").value),
+        motionEnabled: $("appMotion").checked,
+        motionIntensity: Number($("appIntensity").value),
+        effectStyle: appEffectStyle
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if (data.overlay?.targetApps) targetApps = data.overlay.targetApps;
+    renderAppStrip();
+    renderAppConfigView();
+    setStatus(t().appSavedPrefix + (appObj.label || appObj.processName), "ok");
+  } catch (err) {
+    setStatus(t().errPrefix + err.message, "err");
+  } finally { $("appSaveBtn").disabled = false; }
+});
+$("appResetProfileBtn").addEventListener("click", async () => {
+  const appObj = getActiveAppObj();
+  if (!appObj) return;
+  $("appResetProfileBtn").disabled = true; setStatus(t().syncing);
+  try {
+    const res = await fetch("/api/overlay/app-config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        processName: appObj.processName,
+        titleContains: appObj.titleContains || "",
+        label: appObj.label || appObj.processName,
+        resetProfile: true
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if (data.overlay?.targetApps) targetApps = data.overlay.targetApps;
+    renderAppStrip();
+    openAppConfig(getActiveAppObj());
+    setStatus(t().appResetDone + (appObj.label || appObj.processName), "ok");
+  } catch (err) {
+    setStatus(t().errPrefix + err.message, "err");
+  } finally { $("appResetProfileBtn").disabled = false; }
 });
 $("syncAgentsBtn").addEventListener("click", async () => {
   const targets = Array.from(document.querySelectorAll(".agent-chk:checked")).map((n) => n.value);
@@ -1393,6 +1640,34 @@ export function createControlPanelServer(options = {}) {
         });
       } catch (err) {
         sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (req.method === "POST" && urlPath === "/api/overlay/app-config") {
+      if (!isAllowedOrigin(req)) {
+        sendJson(res, 403, { error: "Forbidden origin" });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const result = await callTool("configure_app_overlay", {
+          action: "set_app_config",
+          processName: body.processName,
+          titleContains: body.titleContains || "",
+          label: body.label,
+          resetProfile: Boolean(body.resetProfile),
+          target: typeof body.target === "string" && body.target.trim() ? body.target.trim() : undefined,
+          enabled: typeof body.enabled === "boolean" ? body.enabled : undefined,
+          wallpaperOpacity: body.wallpaperOpacity,
+          centerMask: body.centerMask,
+          motionEnabled: typeof body.motionEnabled === "boolean" ? body.motionEnabled : undefined,
+          motionIntensity: body.motionIntensity,
+          effectStyle: body.effectStyle
+        });
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, err?.statusCode || 500, { error: err instanceof Error ? err.message : String(err) });
       }
       return;
     }

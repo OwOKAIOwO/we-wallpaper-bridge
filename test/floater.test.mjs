@@ -129,7 +129,9 @@ test("windows-codex-overlay.ps1 parses and compiles cleanly under PowerShell (wi
     "$m = [regex]::Match($raw, \"(?s)\\`$source = @'\\r?\\n(.*?)\\r?\\n'@\")",
     "if (-not $m.Success) { throw 'Missing C# overlay block' }",
     "Add-Type -TypeDefinition $m.Groups[1].Value -ReferencedAssemblies @('System.Windows.Forms','System.Drawing','System.Web.Extensions')",
-    "if ($null -eq [WeWallpaperBridge.OverlayConfig].GetField('targetApps')) { throw 'Missing targetApps field' }"
+    "if ($null -eq [WeWallpaperBridge.OverlayConfig].GetField('targetApps')) { throw 'Missing targetApps field' }",
+    "if ($null -eq [WeWallpaperBridge.TargetApp].GetField('profile')) { throw 'Missing TargetApp.profile field' }",
+    "if ($null -eq [WeWallpaperBridge.AppProfile].GetField('wallpaperOpacity')) { throw 'Missing AppProfile.wallpaperOpacity field' }"
   ].join("; ");
   execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", checkCmd], {
     stdio: "pipe",

@@ -14,6 +14,7 @@ import {
 import {
   DEFAULT_OVERLAY_APPS,
   normalizeTargetApps,
+  updateAppOverlayProfile,
   writeCodexOverlayConfig
 } from "../src/codex-overlay.mjs";
 import { createControlPanelServer } from "../src/control-panel.mjs";
@@ -225,6 +226,52 @@ test("MCP sync_agent_themes, configure_app_overlay, and panel /api/apps + /api/o
     assert.equal(syncRes.status, 200);
     const syncData = await syncRes.json();
     assert.equal(syncData.status, "synced");
+
+    // Per-app profile isolation via helper, MCP, and REST API
+    updateAppOverlayProfile(
+      { processName: "Gemini", label: "Gemini Desktop" },
+      { wallpaperOpacity: 0.14, effectStyle: "streams", motionIntensity: 0.9 },
+      fx.overlayPath
+    );
+    const evilAppCfg = await fetch(baseUrl + "/api/overlay/app-config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "https://evil.example" },
+      body: JSON.stringify({ processName: "Gemini", wallpaperOpacity: 0.3 })
+    });
+    assert.equal(evilAppCfg.status, 403);
+
+    const gemCfgRes = await fetch(baseUrl + "/api/overlay/app-config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({
+        processName: "Gemini",
+        label: "Gemini Desktop",
+        target: "5150",
+        wallpaperOpacity: 0.16,
+        centerMask: 0.55,
+        effectStyle: "particles",
+        motionIntensity: 0.72
+      })
+    });
+    assert.equal(gemCfgRes.status, 200);
+    const gemCfgData = await gemCfgRes.json();
+    const gemEntry = gemCfgData.overlay.targetApps.find((a) => a.processName === "Gemini");
+    assert.equal(gemEntry.profile.wallpaperId, "5150");
+    assert.equal(gemEntry.profile.wallpaperOpacity, 0.16);
+    assert.equal(gemEntry.profile.effectStyle, "particles");
+
+    const codexEntry = gemCfgData.overlay.targetApps.find((a) => a.processName === "Codex");
+    assert.equal(codexEntry.profile, undefined, "Gemini profile must not mutate Codex");
+
+    const resetGem = await callTool("configure_app_overlay", {
+      action: "set_app_config",
+      processName: "Gemini",
+      resetProfile: true
+    });
+    assert.equal(
+      resetGem.overlay.targetApps.find((a) => a.processName === "Gemini").profile,
+      undefined
+    );
   } finally {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(fx.tmp, { recursive: true, force: true });
