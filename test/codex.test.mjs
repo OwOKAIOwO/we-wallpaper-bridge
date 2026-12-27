@@ -247,6 +247,9 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
     assert.ok(html.includes("codexOverlayOpacityHint"), "Codex opacity hint element missing");
     assert.ok(html.includes("range-rec-band"), "Codex opacity recommended band missing");
     assert.ok(html.includes("12%–22%"), "Codex opacity 12%–22% recommendation text missing");
+    assert.ok(html.includes("一键更新"), "One-click update button label missing");
+    assert.equal(html.includes("codexThemeOut"), false, "codexThemeOut textarea should be removed");
+    assert.equal(html.includes("codexCopyBtn"), false, "codexCopyBtn button should be removed");
 
     const vividWarm = inferColorMotionPreset({ accents: ["#ff4d6d", "#ff6b35"], avgLuminance: 0.35 });
     assert.equal(vividWarm.chatEffectStyle, "streams");

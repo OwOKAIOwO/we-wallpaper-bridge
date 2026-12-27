@@ -216,11 +216,6 @@ const HTML_UI = `<!doctype html>
   .color-item input[type="color"] {
     width: 28px; height: 22px; padding: 0; border: none; border-radius: 5px; background: transparent; cursor: pointer;
   }
-  textarea#codexThemeOut {
-    width: 100%; background: rgba(8, 12, 24, 0.85); color: #dbe7ff; border: 1px solid var(--line);
-    border-radius: 8px; padding: 7px 9px; font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    resize: vertical;
-  }
   .stage-layer { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
   .stage-sb {
     position: absolute; left: 0; top: 0; bottom: 0; width: 18%; border-right: 1px solid rgba(255,255,255,0.18);
@@ -405,15 +400,6 @@ const HTML_UI = `<!doctype html>
           </div>
         </div>
       </section>
-
-      <section class="card">
-        <h2 data-i18n="codexCardOutput"></h2>
-        <textarea id="codexThemeOut" rows="4" readonly></textarea>
-        <div class="actions">
-          <button id="codexCopyBtn" type="button" data-i18n="codexCopyBtn"></button>
-        </div>
-        <div style="font-size:11px;color:var(--muted);" data-i18n="codexPasteHint"></div>
-      </section>
     </div>
   </div>
 
@@ -500,7 +486,7 @@ const I18N = {
     htmlLang: "zh-CN", title: "WE Wallpaper Bridge 控制面板", sub: "纯鼠标操作：导入壁纸、实时预览并一键应用（仅本机 127.0.0.1）",
     langAuto: "自动", filterAll: "全部", filterImported: "已导入", importBtn: "+ 导入壁纸",
     searchPh: "搜索标题 / ID / 标签", followCurrent: "跟随当前壁纸", emptyList: "无匹配本地壁纸",
-    codexPreviewTitle: "Codex 桌面端实时预览", codexResetPalette: "恢复壁纸配色", codexApplyBtn: "一键应用并复制",
+    codexPreviewTitle: "Codex 桌面端实时预览", codexResetPalette: "恢复壁纸配色", codexApplyBtn: "一键更新",
     mockThread: "本地壁纸库", mockSettings: "外观设置", mockCodexHeading: "主题预览 · 透明窗口透出桌面壁纸",
     mockCodexInput: "输入任务…", codexCardStyle: "窗口与同步", codexVariantLabel: "明暗变体",
     variantDark: "深色", variantLight: "浅色", codexGlassLabel: "透明玻璃窗口（透出壁纸）",
@@ -513,8 +499,7 @@ const I18N = {
     codexOverlayMaskRec: "建议 40%–65%，保留四周壁纸观感同时保证中心文字清晰",
     codexCardColors: "手动微调颜色（纯鼠标）",
     colorSurface: "背景 surface", colorInk: "文字 ink", colorAccent: "强调 accent", colorSkill: "徽章 skill",
-    codexCodeTheme: "语法高亮基线 (codeThemeId)", codexCardOutput: "桌面端导入串", codexCopyBtn: "复制 codex-theme-v1",
-    codexPasteHint: "点「一键应用并复制」后已写入剪贴板与 CLI；去 Codex 设置 → 外观 → 导入，右键输入框点「粘贴」即可（全程无需键盘）。",
+    codexCodeTheme: "语法高亮基线 (codeThemeId)",
     tabHome: "首页", tabChat: "对话", resetBtn: "重置默认", applyBtn: "同步应用",
     mockGreeting: "今天想构建什么？", mockComposer: "输入任务…",
     cardMode: "模式与透明度", modeCompanion: "风格联动", modeClone: "一比一复刻",
@@ -528,15 +513,15 @@ const I18N = {
     fitMode: "适配模式", fitContain: "原比例", fitCover: "铺满裁切", scaleEnabled: "允许缩放", zoom: "缩放比例",
     focusX: "水平焦点", focusY: "垂直焦点",
     loading: "正在加载本机壁纸…", connected: "已连接：", syncing: "正在应用…", synced: "已同步 Antigravity 主题",
-    importedOk: "已导入壁纸：", matchedMotion: "，自动匹配动效：", importFail: "导入失败：", codexApplied: "已应用主题与实时背景动效叠加层并复制到剪贴板！CLI 已更新，去 Codex 外观导入框右键 → 粘贴即可。",
-    codexAppliedNoClip: "已生成并更新主题；点「复制 codex-theme-v1」后在 Codex 外观导入框右键粘贴。",
-    desktopSwitched: " | 已切换桌面壁纸", desktopFail: " | 桌面壁纸切换未完成：", copied: "已复制 codex-theme-v1。", errPrefix: "错误："
+    importedOk: "已导入壁纸：", matchedMotion: "，自动匹配动效：", importFail: "导入失败：", codexApplied: "已一键更新 Codex 实时背景动效与 CLI 主题（如需同步 Codex 窗口基础配色，已静默复制导入串，右键粘贴即可）。",
+    codexAppliedNoClip: "已一键更新 Codex 实时背景动效与 CLI 主题。",
+    desktopSwitched: " | 已切换桌面壁纸", desktopFail: " | 桌面壁纸切换未完成：", errPrefix: "错误："
   },
   en: {
     htmlLang: "en", title: "WE Wallpaper Bridge Panel", sub: "Mouse-only controls: import images, preview live, apply in one click (127.0.0.1 only)",
     langAuto: "Auto", filterAll: "All", filterImported: "Imported", importBtn: "+ Import Image",
     searchPh: "Search title / ID / tags", followCurrent: "Follow active wallpaper", emptyList: "No matching local wallpapers",
-    codexPreviewTitle: "Codex Desktop Live Preview", codexResetPalette: "Reset to palette", codexApplyBtn: "Apply & Copy for Codex",
+    codexPreviewTitle: "Codex Desktop Live Preview", codexResetPalette: "Reset to palette", codexApplyBtn: "One-Click Update",
     mockThread: "Local library", mockSettings: "Appearance", mockCodexHeading: "Preview · Translucent glass over wallpaper",
     mockCodexInput: "Type a task…", codexCardStyle: "Window & Sync", codexVariantLabel: "Variant",
     variantDark: "Dark", variantLight: "Light", codexGlassLabel: "Translucent glass (show desktop)",
@@ -549,8 +534,7 @@ const I18N = {
     codexOverlayMaskRec: "Recommended: 40%–65% to keep center text crisp",
     codexCardColors: "Tune Colors (mouse only)",
     colorSurface: "Surface", colorInk: "Ink", colorAccent: "Accent", colorSkill: "Skill",
-    codexCodeTheme: "Syntax baseline (codeThemeId)", codexCardOutput: "Desktop import string", codexCopyBtn: "Copy codex-theme-v1",
-    codexPasteHint: "After clicking Apply & Copy, open Codex Settings > Appearance > Import, right-click the box, and click Paste (no keyboard needed).",
+    codexCodeTheme: "Syntax baseline (codeThemeId)",
     tabHome: "Home", tabChat: "Chat", resetBtn: "Reset", applyBtn: "Apply",
     mockGreeting: "What shall we build today?", mockComposer: "Type a task…",
     cardMode: "Mode & Opacity", modeCompanion: "Style Companion", modeClone: "1:1 Clone",
@@ -564,9 +548,9 @@ const I18N = {
     fitMode: "Fit mode", fitContain: "Original ratio", fitCover: "Fill & crop", scaleEnabled: "Allow zoom", zoom: "Zoom",
     focusX: "Focus X", focusY: "Focus Y",
     loading: "Loading local wallpapers…", connected: "Connected: ", syncing: "Applying…", synced: "Synced Antigravity theme",
-    importedOk: "Imported wallpaper: ", matchedMotion: " | matched motion: ", importFail: "Import failed: ", codexApplied: "Applied theme & live overlay and copied to clipboard! CLI updated; right-click > Paste in Codex Settings > Appearance > Import.",
-    codexAppliedNoClip: "Theme applied; click Copy codex-theme-v1 and right-click > Paste in Codex Desktop.",
-    desktopSwitched: " | desktop wallpaper switched", desktopFail: " | desktop switch skipped: ", copied: "Copied codex-theme-v1.", errPrefix: "Error: "
+    importedOk: "Imported wallpaper: ", matchedMotion: " | matched motion: ", importFail: "Import failed: ", codexApplied: "Updated Codex live overlay and CLI theme (base color string also copied to clipboard if needed).",
+    codexAppliedNoClip: "Updated Codex live overlay and CLI theme.",
+    desktopSwitched: " | desktop wallpaper switched", desktopFail: " | desktop switch skipped: ", errPrefix: "Error: "
   }
 };
 
@@ -744,7 +728,6 @@ function renderCodexPreview(data) {
   $("codexDiffAdd").style.color = th.semanticColors.diffAdded;
   $("codexDiffDel").style.color = th.semanticColors.diffRemoved;
   $("codexSendDot").style.background = th.accent;
-  $("codexThemeOut").value = cx.codexThemeString || "";
   if (!codexOverrides.surface) $("codexColorSurface").value = th.surface;
   if (!codexOverrides.ink) $("codexColorInk").value = th.ink;
   if (!codexOverrides.accent) $("codexColorAccent").value = th.accent;
@@ -913,7 +896,6 @@ $("codexApplyBtn").addEventListener("click", async () => {
     const res = await fetch("/api/codex/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(collectCodexArgs()) });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-    $("codexThemeOut").value = data.codexThemeString || "";
     if (!data.copiedToClipboard && data.codexThemeString && navigator.clipboard) {
       try { await navigator.clipboard.writeText(data.codexThemeString); data.copiedToClipboard = true; } catch {}
     }
@@ -922,11 +904,6 @@ $("codexApplyBtn").addEventListener("click", async () => {
   } catch (err) {
     setStatus(t().errPrefix + err.message, "err");
   } finally { $("codexApplyBtn").disabled = false; }
-});
-$("codexCopyBtn").addEventListener("click", async () => {
-  const txt = $("codexThemeOut").value; if (!txt) return;
-  try { await navigator.clipboard.writeText(txt); } catch { $("codexThemeOut").select(); document.execCommand("copy"); }
-  setStatus(t().copied, "ok");
 });
 
 for (const [id, attr, fn] of [
