@@ -254,6 +254,10 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
     assert.ok(html.includes("一键更新"), "One-click update button label missing");
     assert.equal(html.includes("codexThemeOut"), false, "codexThemeOut textarea should be removed");
     assert.equal(html.includes("codexCopyBtn"), false, "codexCopyBtn button should be removed");
+    assert.ok(html.includes('id="codexOvlImg"'), "Codex overlay preview image must sit above mock window");
+    assert.ok(html.includes('id="appOvlImg"'), "Per-app overlay preview image must sit above mock window");
+    assert.match(html, /\.ovl-img\s*\{[^}]*z-index:\s*6/s, ".ovl-img must render above mock window UI");
+    assert.match(html, /\.codex-fx\s*\{[^}]*z-index:\s*7/s, ".codex-fx must render above overlay image");
 
     const vividWarm = inferColorMotionPreset({ accents: ["#ff4d6d", "#ff6b35"], avgLuminance: 0.35 });
     assert.equal(vividWarm.chatEffectStyle, "streams");

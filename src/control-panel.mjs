@@ -179,18 +179,48 @@ const HTML_UI = `<!doctype html>
   }
   .codex-send { width: 18px; height: 18px; border-radius: 999px; }
   .grid { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .ovl-img {
+    position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+    pointer-events: none; z-index: 6; transition: opacity 0.12s ease;
+  }
   .codex-fx {
     position: absolute; inset: 0; pointer-events: none; overflow: hidden;
-    mix-blend-mode: screen; transition: opacity 0.2s ease;
+    z-index: 7; mix-blend-mode: screen; transition: opacity 0.15s ease;
   }
   .codex-fx .orb {
-    position: absolute; border-radius: 999px; filter: blur(36px);
+    position: absolute; border-radius: 999px; filter: blur(34px);
     animation: weDrift 9s ease-in-out infinite alternate;
   }
   .codex-fx .orb.b { animation-duration: 12s; animation-direction: alternate-reverse; }
+  .codex-fx[data-style="streams"] .orb { opacity: 0.18; }
+  .codex-fx[data-style="minimal"] .orb { opacity: 0.6; }
+  .codex-fx .mote {
+    position: absolute; border-radius: 999px; opacity: 0;
+    animation: weFloat 6.5s ease-in-out infinite;
+    box-shadow: 0 0 10px 2px currentColor;
+  }
+  .codex-fx[data-style="aurora_motes"] .mote { opacity: 0.62; }
+  .codex-fx[data-style="particles"] .mote { opacity: 0.95; }
+  .codex-fx[data-style="minimal"] .mote { opacity: 0.25; }
+  .codex-fx[data-style="streams"] .mote { opacity: 0.35; }
+  .codex-fx .beam {
+    position: absolute; top: -30%; width: 18%; height: 170%; opacity: 0;
+    transform: rotate(22deg); filter: blur(12px);
+    animation: weSweep 7.5s linear infinite;
+  }
+  .codex-fx[data-style="streams"] .beam { opacity: 0.55; }
   @keyframes weDrift {
     0% { transform: translate(-8%, -6%) scale(0.92); }
     100% { transform: translate(12%, 10%) scale(1.14); }
+  }
+  @keyframes weFloat {
+    0% { transform: translateY(12px) scale(0.85); }
+    50% { transform: translateY(-18px) scale(1.15); }
+    100% { transform: translateY(12px) scale(0.85); }
+  }
+  @keyframes weSweep {
+    0% { left: -30%; }
+    100% { left: 125%; }
   }
   .swatches { display: inline-flex; gap: 4px; align-items: center; vertical-align: middle; margin-left: 6px; }
   .swatch { width: 12px; height: 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.45); display: inline-block; }
@@ -341,7 +371,6 @@ const HTML_UI = `<!doctype html>
       <div class="stage-wrap">
         <div id="codexStage" class="stage">
           <img id="codexBgImg" class="stage-bg-img" alt=""/>
-          <div id="codexFx" class="codex-fx"><div id="codexOrbA" class="orb" style="width:52%;height:52%;left:8%;top:6%;"></div><div id="codexOrbB" class="orb b" style="width:48%;height:48%;right:6%;bottom:6%;"></div></div>
           <div id="codexWin" class="codex-win">
             <div id="codexSb" class="codex-sb">
               <div class="codex-sb-title">Codex</div>
@@ -362,6 +391,20 @@ const HTML_UI = `<!doctype html>
                 <span style="opacity:0.78;" data-i18n="mockCodexInput"></span>
                 <span id="codexSendDot" class="codex-send"></span>
               </div>
+            </div>
+            <img id="codexOvlImg" class="ovl-img" alt=""/>
+            <div id="codexFx" class="codex-fx" data-style="aurora_motes">
+              <div id="codexOrbA" class="orb" style="width:52%;height:52%;left:6%;top:6%;"></div>
+              <div id="codexOrbB" class="orb b" style="width:48%;height:48%;right:4%;bottom:6%;"></div>
+              <div class="mote" style="width:7px;height:7px;left:16%;top:28%;animation-delay:0s;"></div>
+              <div class="mote" style="width:10px;height:10px;left:38%;top:68%;animation-delay:1.2s;"></div>
+              <div class="mote" style="width:6px;height:6px;left:58%;top:22%;animation-delay:2.1s;"></div>
+              <div class="mote" style="width:9px;height:9px;left:74%;top:54%;animation-delay:0.8s;"></div>
+              <div class="mote" style="width:7px;height:7px;left:86%;top:32%;animation-delay:3.0s;"></div>
+              <div class="mote" style="width:8px;height:8px;left:24%;top:80%;animation-delay:1.7s;"></div>
+              <div class="beam" style="animation-delay:0s;"></div>
+              <div class="beam" style="width:10%;animation-delay:2.6s;"></div>
+              <div class="beam" style="width:14%;animation-delay:5.1s;"></div>
             </div>
           </div>
         </div>
@@ -453,10 +496,8 @@ const HTML_UI = `<!doctype html>
       </div>
       <div class="stage-wrap">
         <div id="appStage" class="stage">
-          <img id="appBgImg" class="stage-bg-img" alt=""/>
-          <div id="appFx" class="codex-fx"><div id="appOrbA" class="orb" style="width:52%;height:52%;left:8%;top:6%;"></div><div id="appOrbB" class="orb b" style="width:48%;height:48%;right:6%;bottom:6%;"></div></div>
-          <div class="codex-win" style="background:rgba(16,24,46,0.68);">
-            <div class="codex-sb" style="background:rgba(12,18,36,0.52);">
+          <div id="appWin" class="codex-win" style="background:rgba(16,24,46,0.92);">
+            <div id="appMockSb" class="codex-sb" style="background:rgba(12,18,36,0.78);">
               <div id="appMockTitle" class="codex-sb-title">App</div>
               <div id="appMockWp" class="codex-sb-item"></div>
             </div>
@@ -468,6 +509,24 @@ const HTML_UI = `<!doctype html>
               <div class="codex-diff">
                 <div id="appMockProc">processName</div>
               </div>
+              <div class="codex-input">
+                <span style="opacity:0.75;" data-i18n="mockCodexInput"></span>
+                <span class="codex-send" style="background:var(--accent);"></span>
+              </div>
+            </div>
+            <img id="appOvlImg" class="ovl-img" alt=""/>
+            <div id="appFx" class="codex-fx" data-style="aurora_motes">
+              <div id="appOrbA" class="orb" style="width:52%;height:52%;left:6%;top:6%;"></div>
+              <div id="appOrbB" class="orb b" style="width:48%;height:48%;right:4%;bottom:6%;"></div>
+              <div class="mote" style="width:7px;height:7px;left:16%;top:28%;animation-delay:0s;"></div>
+              <div class="mote" style="width:10px;height:10px;left:38%;top:68%;animation-delay:1.2s;"></div>
+              <div class="mote" style="width:6px;height:6px;left:58%;top:22%;animation-delay:2.1s;"></div>
+              <div class="mote" style="width:9px;height:9px;left:74%;top:54%;animation-delay:0.8s;"></div>
+              <div class="mote" style="width:7px;height:7px;left:86%;top:32%;animation-delay:3.0s;"></div>
+              <div class="mote" style="width:8px;height:8px;left:24%;top:80%;animation-delay:1.7s;"></div>
+              <div class="beam" style="animation-delay:0s;"></div>
+              <div class="beam" style="width:10%;animation-delay:2.6s;"></div>
+              <div class="beam" style="width:14%;animation-delay:5.1s;"></div>
             </div>
           </div>
         </div>
@@ -852,26 +911,67 @@ function renderAppStrip() {
   }
 }
 
+function buildCenterMaskCss(maskVal) {
+  const m = Math.max(0, Math.min(0.9, Number(maskVal) || 0));
+  const inner = (1 - m).toFixed(2);
+  const mid = (1 - m * 0.42).toFixed(2);
+  return "radial-gradient(ellipse 56% 58% at 50% 50%, rgba(0,0,0," + inner + ") 0%, rgba(0,0,0," + mid + ") 58%, #000 100%)";
+}
+
+function applyOverlayPreview(imgEl, fxEl, opts) {
+  if (!imgEl || !fxEl) return;
+  if (opts.src) imgEl.src = opts.src;
+  const on = Boolean(opts.enabled);
+  const op = on ? Math.max(0, Math.min(0.45, Number(opts.opacity) || 0)) : 0;
+  // Slightly boost preview opacity relative to desktop GDI+ premultiplied blend so small card reads clearly
+  imgEl.style.opacity = on ? String(Math.min(0.85, op * 1.65)) : "0";
+  const maskCss = buildCenterMaskCss(opts.mask);
+  imgEl.style.maskImage = maskCss;
+  imgEl.style.webkitMaskImage = maskCss;
+  const fxOn = on && Boolean(opts.motionEnabled);
+  fxEl.setAttribute("data-style", opts.style || "aurora_motes");
+  fxEl.style.opacity = fxOn ? String(Math.max(0, Math.min(1, Number(opts.intensity) || 0))) : "0";
+  const acc = Array.isArray(opts.accents) && opts.accents.length ? opts.accents : ["#6ea2ff", "#9b87f5", "#38bdf8"];
+  const orbs = fxEl.querySelectorAll(".orb");
+  orbs.forEach((n, i) => { n.style.background = acc[i % acc.length]; });
+  const motes = fxEl.querySelectorAll(".mote");
+  motes.forEach((n, i) => { const c = acc[i % acc.length]; n.style.background = c; n.style.color = c; });
+  const beams = fxEl.querySelectorAll(".beam");
+  beams.forEach((n, i) => {
+    const c = acc[i % acc.length];
+    n.style.background = "linear-gradient(90deg, transparent 0%, " + c + " 50%, transparent 100%)";
+  });
+}
+
 function renderAppConfigView() {
   const appObj = getActiveAppObj();
   if (!appObj) { setClient("apps"); return; }
   const pr = appObj.profile || {};
   const label = appObj.label || appObj.processName;
+  const isLightMock = String(appObj.processName || "").toLowerCase() === "gemini";
+  const win = $("appWin");
+  if (win) {
+    win.style.background = isLightMock ? "rgba(244,246,251,0.96)" : "rgba(16,24,46,0.92)";
+    win.style.color = isLightMock ? "#182032" : "#eaf0ff";
+  }
+  const sb = $("appMockSb");
+  if (sb) sb.style.background = isLightMock ? "rgba(232,237,248,0.92)" : "rgba(12,18,36,0.78)";
   $("appCfgHeading").textContent = label + " (" + appObj.processName + ")";
   $("appMockTitle").textContent = label;
   $("appMockProc").textContent = "process: " + appObj.processName + (appObj.titleContains ? " | title~" + appObj.titleContains : "");
   const wpObj = wallpapers.find((w) => w.id === selectedTarget);
   $("appMockWp").textContent = wpObj ? wpObj.title : (pr.title || (currentWp ? currentWp.title : ""));
-  $("appMockMode").textContent = pr.effectStyle || appEffectStyle;
-  if (lastPreview?.wallpaperThumbDataUri) $("appBgImg").src = lastPreview.wallpaperThumbDataUri;
-  const ovOn = $("appEnabled").checked;
-  const op = ovOn ? Number($("appOpacity").value) : 0;
-  $("appBgImg").style.opacity = String(ovOn ? Math.min(1, 0.35 + op * 1.45) : 0.18);
-  const fxOn = ovOn && $("appMotion").checked;
-  $("appFx").style.opacity = fxOn ? String(Number($("appIntensity").value)) : "0";
-  const acc = lastPreview?.codex?.accents || pr.accents || ["#6ea2ff", "#9b87f5"];
-  $("appOrbA").style.background = acc[0] || "#6ea2ff";
-  $("appOrbB").style.background = acc[1] || "#9b87f5";
+  $("appMockMode").textContent = appEffectStyle;
+  applyOverlayPreview($("appOvlImg"), $("appFx"), {
+    src: lastPreview?.wallpaperThumbDataUri || "",
+    enabled: $("appEnabled").checked,
+    opacity: $("appOpacity").value,
+    mask: $("appMask").value,
+    motionEnabled: $("appMotion").checked,
+    intensity: $("appIntensity").value,
+    style: appEffectStyle,
+    accents: lastPreview?.codex?.accents || pr.accents || ["#6ea2ff", "#9b87f5"]
+  });
 }
 
 function appKey(a) {
@@ -1099,14 +1199,17 @@ function renderCodexPreview(data) {
   if (!codexOverrides.accent) $("codexColorAccent").value = th.accent;
   if (!codexOverrides.skill) $("codexColorSkill").value = th.semanticColors.skill;
   const ovOn = $("codexOverlayEnabled").checked;
-  const ovImgOp = ovOn ? Number($("codexOverlayOpacity").value) : 0;
-  const fx = $("codexFx");
-  const fxOn = ovOn && $("codexOverlayMotion").checked;
-  fx.style.opacity = fxOn ? String(Number($("codexOverlayIntensity").value)) : "0";
-  $("codexBgImg").style.opacity = String(ovOn ? Math.min(1, 0.35 + ovImgOp * 1.45) : 0.25);
-  const acc = cx.accents || [th.accent, th.semanticColors.skill];
-  $("codexOrbA").style.background = acc[0] || th.accent;
-  $("codexOrbB").style.background = acc[1] || th.semanticColors.skill;
+  $("codexBgImg").style.opacity = th.opaqueWindows ? "0" : "0.22";
+  applyOverlayPreview($("codexOvlImg"), $("codexFx"), {
+    src: data.wallpaperThumbDataUri || "",
+    enabled: ovOn,
+    opacity: $("codexOverlayOpacity").value,
+    mask: $("codexOverlayMask").value,
+    motionEnabled: $("codexOverlayMotion").checked,
+    intensity: $("codexOverlayIntensity").value,
+    style: codexEffectStyle,
+    accents: cx.accents || [th.accent, th.semanticColors.skill]
+  });
 }
 
 function renderAgyPreview(data) {
