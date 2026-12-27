@@ -101,6 +101,9 @@ test("windows-floater.ps1 parses cleanly under PowerShell (win32 only)", (t) => 
 test("windows-codex-overlay.ps1 parses and compiles cleanly under PowerShell (win32 only)", (t) => {
   const ps1 = resolveCodexOverlayScriptPath();
   assert.ok(fs.existsSync(ps1));
+  const src = fs.readFileSync(ps1, "utf8");
+  assert.ok(src.includes("SWP_NOZORDER"), "overlay must use SWP_NOZORDER to avoid Z-order ping-pong");
+  assert.ok(src.includes("GetPrevVisibleWindow"), "overlay must skip invisible helper windows in Z-order");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "we-ovl-"));
   try {
     const cfgPath = path.join(tmp, "codex-overlay.json");

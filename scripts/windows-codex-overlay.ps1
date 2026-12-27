@@ -76,6 +76,7 @@ namespace WeWallpaperBridge {
     public const uint GW_HWNDPREV = 3;
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOMOVE = 0x0002;
+    public const uint SWP_NOZORDER = 0x0004;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_SHOWWINDOW = 0x0040;
     public const uint SWP_HIDEWINDOW = 0x0080;
@@ -114,6 +115,8 @@ namespace WeWallpaperBridge {
     Bitmap frameBmp = null;
     bool staticFrameRendered = false;
     bool isShown = false;
+    int lastLeft = int.MinValue;
+    int lastTop = int.MinValue;
 
     public OverlaySurfaceForm(IntPtr targetHwnd) {
       TargetHwnd = targetHwnd;
@@ -260,21 +263,35 @@ namespace WeWallpaperBridge {
       }
     }
 
+    static IntPtr GetPrevVisibleWindow(IntPtr hWnd) {
+      IntPtr cur = hWnd;
+      for (int i = 0; i < 64; i++) {
+        cur = OverlayNative.GetWindow(cur, OverlayNative.GW_HWNDPREV);
+        if (cur == IntPtr.Zero) return IntPtr.Zero;
+        if (OverlayNative.IsWindowVisible(cur)) return cur;
+      }
+      return IntPtr.Zero;
+    }
+
     void SyncZOrder(OverlayNative.RECT rect) {
-      int w = rect.Right - rect.Left;
-      int h = rect.Bottom - rect.Top;
-      IntPtr prev = OverlayNative.GetWindow(TargetHwnd, OverlayNative.GW_HWNDPREV);
+      IntPtr prev = GetPrevVisibleWindow(TargetHwnd);
       if (prev == Handle) {
-        OverlayNative.SetWindowPos(Handle, IntPtr.Zero, rect.Left, rect.Top, w, h, OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_SHOWWINDOW);
-        isShown = true;
+        if (!isShown) {
+          OverlayNative.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOZORDER | OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_SHOWWINDOW);
+          isShown = true;
+        }
         return;
       }
+      bool targetTopmost = (OverlayNative.GetWindowLong(TargetHwnd, OverlayNative.GWL_EXSTYLE) & OverlayNative.WS_EX_TOPMOST) != 0;
+      bool prevTopmost = prev != IntPtr.Zero && (OverlayNative.GetWindowLong(prev, OverlayNative.GWL_EXSTYLE) & OverlayNative.WS_EX_TOPMOST) != 0;
       IntPtr insertAfter = IntPtr.Zero;
-      if (prev != IntPtr.Zero) {
-        int ex = OverlayNative.GetWindowLong(prev, OverlayNative.GWL_EXSTYLE);
-        if ((ex & OverlayNative.WS_EX_TOPMOST) == 0) insertAfter = prev;
+      if (prev != IntPtr.Zero && prevTopmost == targetTopmost) {
+        insertAfter = prev;
+      } else if (targetTopmost) {
+        insertAfter = new IntPtr(-1);
       }
-      OverlayNative.SetWindowPos(Handle, insertAfter, rect.Left, rect.Top, w, h, OverlayNative.SWP_NOACTIVATE | OverlayNative.SWP_SHOWWINDOW);
+      uint flags = OverlayNative.SWP_NOMOVE | OverlayNative.SWP_NOSIZE | OverlayNative.SWP_NOACTIVATE | (isShown ? 0u : OverlayNative.SWP_SHOWWINDOW);
+      OverlayNative.SetWindowPos(Handle, insertAfter, 0, 0, 0, 0, flags);
       isShown = true;
     }
 
@@ -284,7 +301,7 @@ namespace WeWallpaperBridge {
       double op = Math.Max(0.0, Math.Min(0.45, cfg.wallpaperOpacity));
       double mask = Math.Max(0.0, Math.Min(0.90, cfg.centerMask));
       EnsureBackdrop(w, h, sharedSrc, imgPath, op, mask);
-      if (!cfg.motionEnabled && staticFrameRendered && isShown) {
+      if (!cfg.motionEnabled && staticFrameRendered && isShown && lastLeft == rect.Left && lastTop == rect.Top) {
         SyncZOrder(rect);
         return;
       }
@@ -375,6 +392,8 @@ namespace WeWallpaperBridge {
         }
       }
 
+      lastLeft = rect.Left;
+      lastTop = rect.Top;
       PushBitmap(frameBmp, rect.Left, rect.Top);
       staticFrameRendered = true;
       SyncZOrder(rect);
