@@ -20,6 +20,11 @@ const I18N = {
     wallpaperFallback: "壁纸 ",
     searchPlaceholder: "搜索标题 / ID / 标签（本机壁纸）",
     filterAll: "全部",
+    filterImported: "已导入",
+    importBtn: "+ 导入图片",
+    statusImporting: "正在分析图片配色并匹配动效…",
+    statusImported: (title, style) => `已导入「${title}」，已根据色彩自动匹配动效：${style}`,
+    statusImportFail: "导入失败：",
     emptyWallpapers: "未找到匹配的本地壁纸",
     resetBtn: "重置默认",
     applyBtn: "应用更新",
@@ -98,6 +103,11 @@ const I18N = {
     wallpaperFallback: "Wallpaper ",
     searchPlaceholder: "Search title / ID / tags (local only)",
     filterAll: "All",
+    filterImported: "Imported",
+    importBtn: "+ Import Image",
+    statusImporting: "Sampling colors and matching motion…",
+    statusImported: (title, style) => `Imported "${title}" with color-matched motion: ${style}`,
+    statusImportFail: "Import failed: ",
     emptyWallpapers: "No matching local wallpapers found",
     resetBtn: "Reset defaults",
     applyBtn: "Apply updates",
@@ -376,7 +386,13 @@ function renderWallpaperPickerList() {
 
   const q = state.wpQuery.trim().toLowerCase();
   const filtered = (state.wallpapers || []).filter((w) => {
-    if (state.wpTypeFilter !== "all" && w.type !== state.wpTypeFilter) return false;
+    if (state.wpTypeFilter !== "all") {
+      if (state.wpTypeFilter === "imported") {
+        if (w.source !== "imported" && !(w.tags || []).includes("imported")) return false;
+      } else if (w.type !== state.wpTypeFilter) {
+        return false;
+      }
+    }
     if (!q) return true;
     const hay = `${w.id} ${w.title} ${(w.tags || []).join(" ")}`.toLowerCase();
     return hay.includes(q);
@@ -707,7 +723,8 @@ function buildShell() {
       { value: "all", labelKey: "filterAll" },
       { value: "scene", label: "scene" },
       { value: "video", label: "video" },
-      { value: "web", label: "web" }
+      { value: "web", label: "web" },
+      { value: "imported", labelKey: "filterImported" }
     ],
     () => state.wpTypeFilter,
     (val) => {
@@ -736,6 +753,90 @@ function buildShell() {
   });
 
   const wpPicker = el("div", { className: "wp-picker" }, [wpTrigger, refs.wpPop]);
+
+  async function encodeFileForMcp(file) {
+    const rawDataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const rawB64 = rawDataUrl.split(",")[1] || "";
+    const approxBytes = Math.floor((rawB64.length * 3) / 4);
+    if (approxBytes <= 550 * 1024) {
+      return { filename: file.name, dataBase64: rawB64 };
+    }
+    const img = await new Promise((resolve, reject) => {
+      const node = new Image();
+      node.onload = () => resolve(node);
+      node.onerror = reject;
+      node.src = rawDataUrl;
+    });
+    const maxEdge = 1600;
+    const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round((img.naturalWidth || 1280) * scale));
+    canvas.height = Math.max(1, Math.round((img.naturalHeight || 720) * scale));
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const q of [0.84, 0.72, 0.58]) {
+      const b64 = canvas.toDataURL("image/jpeg", q).split(",")[1] || "";
+      if (Math.floor((b64.length * 3) / 4) <= 640 * 1024) {
+        return { filename: file.name.replace(/\.[^.]+$/, "") + ".jpg", dataBase64: b64 };
+      }
+    }
+    return { filename: file.name.replace(/\.[^.]+$/, "") + ".jpg", dataBase64: canvas.toDataURL("image/jpeg", 0.5).split(",")[1] || "" };
+  }
+
+  refs.importFileInput = el("input", {
+    type: "file",
+    accept: ".png,.jpg,.jpeg,.webp",
+    style: "display:none",
+    onChange: async () => {
+      const file = refs.importFileInput.files?.[0];
+      if (!file) return;
+      refs.importBtn.disabled = true;
+      setStatus(t().statusImporting);
+      try {
+        const encoded = await encodeFileForMcp(file);
+        const res = await app.callServerTool({
+          name: "app_import_wallpaper",
+          arguments: {
+            filename: encoded.filename,
+            title: file.name.replace(/\.[^.]+$/, ""),
+            dataBase64: encoded.dataBase64
+          }
+        });
+        const data = parseResult(res);
+        if (!data || res?.isError || !data.wallpaper) {
+          setStatus(t().statusImportFail + (data?.error || t().unknownError), "err");
+          return;
+        }
+        state.wallpapers = [data.wallpaper, ...(state.wallpapers || []).filter((w) => w.id !== data.wallpaper.id)];
+        state.target = data.wallpaper.id;
+        if (data.recommendedMotion) {
+          state.visual.chatEffectStyle = data.recommendedMotion.chatEffectStyle || state.visual.chatEffectStyle;
+          state.visual.motionIntensity = data.recommendedMotion.motionIntensity ?? state.visual.motionIntensity;
+          state.visual.chatMotionIntensity = data.recommendedMotion.chatMotionIntensity ?? state.visual.chatMotionIntensity;
+          state.visual.motionEnabled = true;
+          state.visual.chatMotionEnabled = true;
+        }
+        state.dirty = true;
+        syncFormValues();
+        await requestPreview();
+        const styleName = data.recommendedMotion?.chatEffectStyle || state.visual.chatEffectStyle;
+        setStatus(t().statusImported(data.wallpaper.title, styleName), "ok");
+      } catch (err) {
+        setStatus(t().statusImportFail + (err?.message || String(err)), "err");
+      } finally {
+        refs.importBtn.disabled = false;
+        refs.importFileInput.value = "";
+      }
+    }
+  });
+  refs.importBtn = bindText(
+    el("button", { type: "button", onClick: () => refs.importFileInput.click() }),
+    "importBtn"
+  );
 
   refs.resetBtn = bindText(
     el("button", {
@@ -813,7 +914,7 @@ function buildShell() {
       ]),
       bindText(el("div", { className: "sub" }), "subtitle")
     ]),
-    el("div", { className: "actions" }, [langSeg.wrap, wpPicker, refs.resetBtn, refs.applyBtn])
+    el("div", { className: "actions" }, [langSeg.wrap, wpPicker, refs.importFileInput, refs.importBtn, refs.resetBtn, refs.applyBtn])
   ]);
 
   refs.tabBtns = {

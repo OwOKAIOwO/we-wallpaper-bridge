@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { parseFloaterArgs, resolveFloaterScriptPath } from "../scripts/codex-floater.mjs";
+import { resolveCodexOverlayScriptPath, writeCodexOverlayConfig } from "../src/codex-overlay.mjs";
 import {
   buildMacLaunchAgentPlist,
   buildStartupVbs,
@@ -75,6 +76,36 @@ test("installCodexFloater and uninstallCodexFloater work cleanly on mocked win32
 test("windows-floater.ps1 parses cleanly under PowerShell (win32 only)", (t) => {
   const ps1 = resolveFloaterScriptPath();
   assert.ok(fs.existsSync(ps1));
+  if (process.platform !== "win32") {
+    t.skip("Windows PowerShell only");
+    return;
+  }
+  const checkCmd = [
+    "$tokens = $null; $errors = $null",
+    `[void][System.Management.Automation.Language.Parser]::ParseFile('${ps1.replace(/'/g, "''")}', [ref]$tokens, [ref]$errors)`,
+    "if ($errors -and $errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }"
+  ].join("; ");
+  execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", checkCmd], {
+    stdio: "pipe",
+    windowsHide: true
+  });
+});
+
+test("windows-codex-overlay.ps1 parses and compiles cleanly under PowerShell (win32 only)", (t) => {
+  const ps1 = resolveCodexOverlayScriptPath();
+  assert.ok(fs.existsSync(ps1));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "we-ovl-"));
+  try {
+    const cfgPath = path.join(tmp, "codex-overlay.json");
+    const written = writeCodexOverlayConfig(
+      { enabled: true, wallpaperOpacity: 0.9, effectStyle: "streams", motionIntensity: 0.85 },
+      cfgPath
+    );
+    assert.equal(written.config.wallpaperOpacity, 0.45);
+    assert.equal(written.config.effectStyle, "streams");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
   if (process.platform !== "win32") {
     t.skip("Windows PowerShell only");
     return;

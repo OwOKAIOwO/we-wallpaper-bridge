@@ -26,6 +26,9 @@ if ($isZh) {
   $L_PILL      = "WE " + (New-UnicodeString @(0x58C1, 0x7EB8))
   $L_OPEN      = New-UnicodeString @(0x6253, 0x5F00, 0x63A7, 0x5236, 0x9762, 0x677F)
   $L_SYNC      = New-UnicodeString @(0x4E00, 0x952E, 0x540C, 0x6B65, 0x5E76, 0x590D, 0x5236, 0x20, 0x43, 0x6F, 0x64, 0x65, 0x78, 0x20, 0x4E3B, 0x9898)
+  $L_OVERLAY   = New-UnicodeString @(0x5F00, 0x5173, 0x20, 0x43, 0x6F, 0x64, 0x65, 0x78, 0x20, 0x80CC, 0x666F, 0x52A8, 0x6548, 0x53E0, 0x52A0)
+  $L_OVL_ON    = New-UnicodeString @(0x5DF2, 0x5F00, 0x542F, 0x20, 0x43, 0x6F, 0x64, 0x65, 0x78, 0x20, 0x80CC, 0x666F, 0x52A8, 0x6548, 0x53E0, 0x52A0)
+  $L_OVL_OFF   = New-UnicodeString @(0x5DF2, 0x5173, 0x95ED, 0x20, 0x43, 0x6F, 0x64, 0x65, 0x78, 0x20, 0x80CC, 0x666F, 0x52A8, 0x6548, 0x53E0, 0x52A0)
   $L_WATCH     = New-UnicodeString @(0x968F, 0x20, 0x43, 0x6F, 0x64, 0x65, 0x78, 0x20, 0x81EA, 0x52A8, 0x663E, 0x9690)
   $L_LAUNCH    = New-UnicodeString @(0x542F, 0x52A8, 0x20, 0x43, 0x6F, 0x64, 0x65, 0x78)
   $L_QUIT      = New-UnicodeString @(0x9000, 0x51FA)
@@ -35,6 +38,9 @@ if ($isZh) {
   $L_PILL      = "WE Panel"
   $L_OPEN      = "Open Control Panel"
   $L_SYNC      = "Quick Sync & Copy Codex Theme"
+  $L_OVERLAY   = "Toggle Codex Live Background"
+  $L_OVL_ON    = "Codex live background overlay enabled"
+  $L_OVL_OFF   = "Codex live background overlay hidden"
   $L_WATCH     = "Auto-show with Codex"
   $L_LAUNCH    = "Launch Codex"
   $L_QUIT      = "Quit"
@@ -240,6 +246,7 @@ $tray.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $miOpen = $menu.Items.Add($L_OPEN)
 $miSync = $menu.Items.Add($L_SYNC)
+$miOverlay = $menu.Items.Add($L_OVERLAY)
 $null = $menu.Items.Add("-")
 $miWatch = New-Object System.Windows.Forms.ToolStripMenuItem($L_WATCH)
 $miWatch.CheckOnClick = $true
@@ -260,6 +267,15 @@ $miSync.Add_Click({
     $tray.ShowBalloonTip(3500, "WE Wallpaper Bridge", $L_SYNC_OK, [System.Windows.Forms.ToolTipIcon]::Info)
   } catch {
     $tray.ShowBalloonTip(3500, "WE Wallpaper Bridge", ($L_SYNC_ERR + $_.Exception.Message), [System.Windows.Forms.ToolTipIcon]::Error)
+  }
+})
+$miOverlay.Add_Click({
+  try {
+    $res = Invoke-RestMethod -Method Post -Uri "$ApiBase/api/codex/overlay" -ContentType "application/json" -Body '{"toggle":true}' -TimeoutSec 10
+    $msg = if ($res.overlay.enabled) { $L_OVL_ON } else { $L_OVL_OFF }
+    $tray.ShowBalloonTip(2500, "WE Wallpaper Bridge", $msg, [System.Windows.Forms.ToolTipIcon]::Info)
+  } catch {
+    $tray.ShowBalloonTip(3000, "WE Wallpaper Bridge", ($L_SYNC_ERR + $_.Exception.Message), [System.Windows.Forms.ToolTipIcon]::Error)
   }
 })
 $tray.Add_DoubleClick({ Open-PanelWindow $PanelUrl })

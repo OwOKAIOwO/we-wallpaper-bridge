@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createControlPanelServer } from "../src/control-panel.mjs";
+import { resolveCodexOverlayConfigPath, resolveCodexOverlayScriptPath } from "../src/codex-overlay.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -91,7 +92,31 @@ async function runFloater(argv) {
       stdio: "ignore",
       windowsHide: true
     });
+    let overlayChild = null;
+    try {
+      overlayChild = spawn(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-STA",
+          "-WindowStyle",
+          "Hidden",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          resolveCodexOverlayScriptPath(),
+          "-ConfigFile",
+          resolveCodexOverlayConfigPath()
+        ],
+        { stdio: "ignore", windowsHide: true }
+      );
+      overlayChild.on("error", () => {});
+    } catch {
+      overlayChild = null;
+    }
     const shutdown = () => {
+      try { if (overlayChild) overlayChild.kill(); } catch { /* ignore */ }
       try { server.close(); } catch { /* ignore */ }
       process.exit(0);
     };

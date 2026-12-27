@@ -18,11 +18,13 @@ import {
   copyTextToOsClipboard,
   writeCodexThemes
 } from "./codex-theme.mjs";
+import { writeCodexOverlayConfig } from "./codex-overlay.mjs";
 import { prepareCloneAssets } from "./clone-renderer.mjs";
 import { generateCompanionAssets } from "./companion-generator.mjs";
 import { buildThemeSeeds, extractStyleProfile } from "./style-extractor.mjs";
 import { resolveHighResSourceImage } from "./tex-extractor.mjs";
 import { writeCloneThemePlugin, writeCompanionThemePlugin } from "./theme-writer.mjs";
+import { importLocalImageWallpaper } from "./wallpaper-importer.mjs";
 import {
   findLocalWallpaper,
   getCurrentWallpapers,
@@ -351,6 +353,21 @@ const TOOLS = [
       properties: {
         target: { type: "string" }
       },
+      additionalProperties: false
+    },
+    _meta: { ui: { visibility: ["app"] } }
+  },
+  {
+    name: "app_import_wallpaper",
+    description: "App-only: import a local PNG/JPEG/WebP image and return sampled palette plus color-matched motion preset.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        filename: { type: "string" },
+        title: { type: "string" },
+        dataBase64: { type: "string" }
+      },
+      required: ["dataBase64"],
       additionalProperties: false
     },
     _meta: { ui: { visibility: ["app"] } }
@@ -893,6 +910,7 @@ export function createToolHandler(options = {}) {
         const monitorKey = args.monitor || "Monitor0";
         const wp = resolveWallpaperTarget(env, args.target, monitorKey);
         const styleProfile = getStyleProfileCached(wp, getBridgeState(statePath).visual);
+        const recMotion = styleProfile.recommendedMotion || null;
         if (args.dryRun) {
           const desktopTheme = buildCodexDesktopTheme(styleProfile, args);
           return {
@@ -902,6 +920,9 @@ export function createToolHandler(options = {}) {
             codeThemeId: desktopTheme.codeThemeId,
             contrast: desktopTheme.contrast,
             opaqueWindows: desktopTheme.opaqueWindows,
+            palette: styleProfile.palette,
+            accents: styleProfile.accents,
+            recommendedMotion: recMotion,
             codexThemeString: desktopTheme.themeString,
             codexThemePayload: desktopTheme.payload,
             cliConfigSnippet: '[tui]\ntheme = "we-companion"'
@@ -911,6 +932,26 @@ export function createToolHandler(options = {}) {
         const copiedToClipboard = args.copyToClipboard
           ? copyTextToOsClipboard(written.desktopTheme.themeString)
           : false;
+        const hd = resolveHighResSourceImage(wp, { disableTexExtract: Boolean(options.disableSampling) });
+        const overlayInput = args.overlay && typeof args.overlay === "object" ? args.overlay : {};
+        const overlayImagePath =
+          hd?.imagePath && fs.existsSync(hd.imagePath) ? hd.imagePath : wp.previewPath || "";
+        const overlayWrite = writeCodexOverlayConfig(
+          {
+            enabled: typeof overlayInput.enabled === "boolean" ? overlayInput.enabled : undefined,
+            imagePath: overlayImagePath,
+            wallpaperOpacity: overlayInput.wallpaperOpacity,
+            centerMask: overlayInput.centerMask,
+            motionEnabled:
+              typeof overlayInput.motionEnabled === "boolean" ? overlayInput.motionEnabled : undefined,
+            motionIntensity: overlayInput.motionIntensity ?? recMotion?.chatMotionIntensity,
+            effectStyle: overlayInput.effectStyle ?? recMotion?.chatEffectStyle,
+            palette: styleProfile.palette,
+            accents: styleProfile.accents,
+            title: wp.title
+          },
+          options.codexOverlayPath
+        );
         return {
           status: "synced",
           wallpaper: styleProfile.sourceWallpaper,
@@ -919,10 +960,15 @@ export function createToolHandler(options = {}) {
           contrast: written.desktopTheme.contrast,
           opaqueWindows: written.desktopTheme.opaqueWindows,
           contrastMetrics: written.desktopTheme.contrastMetrics,
+          palette: styleProfile.palette,
+          accents: styleProfile.accents,
+          recommendedMotion: recMotion,
           codexThemeString: written.desktopTheme.themeString,
           codexThemePayload: written.desktopTheme.payload,
           copiedToClipboard,
-          filesWritten: written.filesWritten,
+          overlayConfigPath: overlayWrite.configPath,
+          overlay: overlayWrite.config,
+          filesWritten: [...written.filesWritten, overlayWrite.configPath],
           cliConfigUpdated: written.cliConfigUpdated,
           cliConfigSnippet: written.cliConfigSnippet,
           importSteps: {
@@ -949,6 +995,13 @@ export function createToolHandler(options = {}) {
 
       case "app_preview_settings": {
         return await buildInMemoryPreview(env, args);
+      }
+
+      case "app_import_wallpaper": {
+        return importLocalImageWallpaper(args, {
+          importedDir: options.importedDir,
+          disableSampling: options.disableSampling
+        });
       }
 
       case "app_reset_settings": {

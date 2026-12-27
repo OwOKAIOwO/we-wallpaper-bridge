@@ -14,7 +14,7 @@ import {
 } from "../src/codex-theme.mjs";
 import { createControlPanelServer } from "../src/control-panel.mjs";
 import { createToolHandler } from "../src/mcp-server.mjs";
-import { contrastRatio } from "../src/style-extractor.mjs";
+import { contrastRatio, inferColorMotionPreset } from "../src/style-extractor.mjs";
 import { encodeRgbaToPng } from "../src/tex-extractor.mjs";
 
 function makeTinyJpegBuffer() {
@@ -37,6 +37,7 @@ function makeFixture() {
   const wpDir = path.join(wpRoot, "4242");
   const codexHome = path.join(tmp, "codex-home");
   const statePath = path.join(tmp, "state.json");
+  const codexOverlayPath = path.join(tmp, "codex-overlay.json");
   const themeDir = path.join(tmp, "agy-theme");
   fs.mkdirSync(wpDir, { recursive: true });
   fs.writeFileSync(path.join(wpDir, "preview.jpg"), makeTinyJpegBuffer());
@@ -56,7 +57,7 @@ function makeFixture() {
     JSON.stringify({ general: { orthogonalprojection: { width: 1920, height: 1080 } }, objects: [] }),
     "utf8"
   );
-  return { tmp, wpRoot, codexHome, statePath, themeDir };
+  return { tmp, wpRoot, codexHome, statePath, codexOverlayPath, themeDir };
 }
 
 test("buildCodexDesktopTheme emits valid codex-theme-v1 JSON with AA contrast and safe fallback", () => {
@@ -137,6 +138,7 @@ test("MCP sync_codex_theme and control panel POST /api/codex/sync enforce origin
   const callTool = createToolHandler({
     installDir: fx.wpRoot,
     statePath: fx.statePath,
+    codexOverlayPath: fx.codexOverlayPath,
     themeDir: fx.themeDir,
     codexHome: fx.codexHome,
     disableSampling: true
@@ -144,6 +146,7 @@ test("MCP sync_codex_theme and control panel POST /api/codex/sync enforce origin
   const { server, host } = createControlPanelServer({
     installDir: fx.wpRoot,
     statePath: fx.statePath,
+    codexOverlayPath: fx.codexOverlayPath,
     themeDir: fx.themeDir,
     codexHome: fx.codexHome,
     disableSampling: true
@@ -228,6 +231,7 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
     installDir: fx.wpRoot,
     importedDir,
     statePath: fx.statePath,
+    codexOverlayPath: fx.codexOverlayPath,
     themeDir: fx.themeDir,
     codexHome: fx.codexHome,
     disableSampling: true,
@@ -238,6 +242,15 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
   try {
     const html = await (await fetch(baseUrl + "/?client=codex")).text();
     assert.equal(/<select\b/i.test(html), false, "web panel must use zero native <select> tags");
+    assert.match(html, /\.topbar\s*\{[^}]*z-index:\s*100/s, ".topbar must stack above .preview-card");
+    assert.match(html, /\.wp-pop\s*\{[^}]*z-index:\s*200/s, ".wp-pop must stack above .topbar siblings");
+
+    const vividWarm = inferColorMotionPreset({ accents: ["#ff4d6d", "#ff6b35"], avgLuminance: 0.35 });
+    assert.equal(vividWarm.chatEffectStyle, "streams");
+    const diverseAurora = inferColorMotionPreset({ accents: ["#38bdf8", "#a855f7", "#f472b6"], avgLuminance: 0.25 });
+    assert.equal(diverseAurora.chatEffectStyle, "aurora_motes");
+    const calmMono = inferColorMotionPreset({ accents: ["#6b7280", "#9ca3af"], avgLuminance: 0.4 });
+    assert.equal(calmMono.chatEffectStyle, "minimal");
 
     const badRes = await fetch(baseUrl + "/api/wallpapers/import", {
       method: "POST",
@@ -267,6 +280,17 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
     const impData = await impRes.json();
     assert.equal(impData.imported, true);
     assert.equal(impData.wallpaper.source, "imported");
+    assert.ok(impData.recommendedMotion && impData.recommendedMotion.chatEffectStyle);
+    assert.ok(Array.isArray(impData.styleSummary?.palette));
+
+    const ovlRes = await fetch(baseUrl + "/api/codex/overlay", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: baseUrl },
+      body: JSON.stringify({ toggle: true })
+    });
+    assert.equal(ovlRes.status, 200);
+    const ovlData = await ovlRes.json();
+    assert.equal(typeof ovlData.overlay.enabled, "boolean");
 
     const stateData = await (await fetch(baseUrl + "/api/state")).json();
     assert.ok(stateData.wallpapers.some((w) => w.id === impData.wallpaper.id));
@@ -298,6 +322,7 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
       installDir: fx.wpRoot,
       importedDir,
       statePath: fx.statePath,
+      codexOverlayPath: fx.codexOverlayPath,
       themeDir: fx.themeDir,
       codexHome: fx.codexHome,
       disableSampling: true,
@@ -308,6 +333,19 @@ test("buildCodexDesktopTheme supports explicit hex overrides and web panel suppo
     assert.equal(launched.browserOpened, false);
     const launchedHtml = await (await fetch(launched.panelUrl)).text();
     assert.ok(launchedHtml.includes("codexApplyBtn"));
+
+    const appImp = await launcherTool("app_import_wallpaper", {
+      filename: "in-app.png",
+      title: "In App Import",
+      dataBase64: pngBuf.toString("base64")
+    });
+    assert.equal(appImp.imported, true);
+    assert.ok(appImp.recommendedMotion?.chatEffectStyle);
+    assert.ok(fs.existsSync(path.join(importedDir, appImp.wallpaper.id, "project.json")));
+
+    const appHtml = fs.readFileSync(path.resolve("dist", "panel-app.html"), "utf8");
+    assert.match(appHtml, /\.topbar\s*\{[^}]*z-index:\s*100/s);
+    assert.ok(appHtml.includes("app_import_wallpaper"));
   } finally {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(fx.tmp, { recursive: true, force: true });

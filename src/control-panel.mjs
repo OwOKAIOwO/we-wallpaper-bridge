@@ -1,16 +1,16 @@
-import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { defaultVisualSettings, getBridgeState, updateVisualSettings } from "./bridge-state.mjs";
+import { readCodexOverlayConfig, writeCodexOverlayConfig } from "./codex-overlay.mjs";
 import { createToolHandler } from "./mcp-server.mjs";
-import { detectImageSignature, resolveHighResSourceImage } from "./tex-extractor.mjs";
+import { resolveHighResSourceImage } from "./tex-extractor.mjs";
+import { importLocalImageWallpaper } from "./wallpaper-importer.mjs";
 import { findLocalWallpaper, getCurrentWallpapers, listLocalWallpapers } from "./we-catalog.mjs";
-import { locateWallpaperEngine, resolveImportedWallpapersDir } from "./we-locator.mjs";
+import { locateWallpaperEngine } from "./we-locator.mjs";
 
 const MAX_BODY_BYTES = 64 * 1024;
-const MAX_IMPORT_IMAGE_BYTES = 16 * 1024 * 1024;
 const MAX_IMPORT_BODY_BYTES = 24 * 1024 * 1024;
 const MAX_THUMB_BYTES = 6 * 1024 * 1024;
 const ALLOWED_ORIGIN_RE = /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/i;
@@ -51,6 +51,7 @@ const HTML_UI = `<!doctype html>
   }
   .shell { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
   .topbar {
+    position: relative; z-index: 100;
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
     padding: 11px 14px; border-radius: 14px; background: var(--glass-bg);
     border: 1px solid var(--line);
@@ -94,7 +95,7 @@ const HTML_UI = `<!doctype html>
   }
   .wp-trigger-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wp-pop {
-    position: absolute; top: calc(100% + 6px); right: 0; width: 320px; max-width: 90vw; z-index: 40;
+    position: absolute; top: calc(100% + 6px); right: 0; width: 320px; max-width: min(340px, calc(100vw - 28px)); max-height: 360px; z-index: 200;
     border-radius: 14px; background: var(--glass-pop-bg); border: 1px solid var(--line);
     backdrop-filter: blur(28px) saturate(200%) brightness(1.06);
     -webkit-backdrop-filter: blur(28px) saturate(200%) brightness(1.06);
@@ -107,7 +108,10 @@ const HTML_UI = `<!doctype html>
     border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; outline: none;
   }
   .wp-search:focus { border-color: var(--accent); }
-  .wp-list { max-height: 250px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .wp-list { max-height: 240px; overflow-y: auto; overscroll-behavior: contain; padding-right: 2px; display: flex; flex-direction: column; gap: 3px; scrollbar-color: rgba(145, 175, 225, 0.42) transparent; }
+  .wp-list::-webkit-scrollbar { width: 6px; }
+  .wp-list::-webkit-scrollbar-thumb { background: rgba(145, 175, 225, 0.36); border-radius: 999px; }
+  .wp-list::-webkit-scrollbar-track { background: transparent; }
   .wp-item {
     width: 100%; text-align: left; padding: 6px 8px; border-radius: 7px; background: transparent;
     border: 1px solid transparent; display: flex; justify-content: space-between; align-items: center;
@@ -120,6 +124,7 @@ const HTML_UI = `<!doctype html>
   .view-panel { display: none; flex-direction: column; gap: 12px; }
   .view-panel.active { display: flex; }
   .preview-card {
+    position: relative; z-index: 1;
     border-radius: 14px; background: var(--glass-bg); border: 1px solid var(--line);
     backdrop-filter: blur(22px) saturate(185%) brightness(1.04);
     -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.04);
@@ -168,7 +173,22 @@ const HTML_UI = `<!doctype html>
     display: flex; justify-content: space-between; align-items: center;
   }
   .codex-send { width: 18px; height: 18px; border-radius: 999px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .grid { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .codex-fx {
+    position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+    mix-blend-mode: screen; transition: opacity 0.2s ease;
+  }
+  .codex-fx .orb {
+    position: absolute; border-radius: 999px; filter: blur(36px);
+    animation: weDrift 9s ease-in-out infinite alternate;
+  }
+  .codex-fx .orb.b { animation-duration: 12s; animation-direction: alternate-reverse; }
+  @keyframes weDrift {
+    0% { transform: translate(-8%, -6%) scale(0.92); }
+    100% { transform: translate(12%, 10%) scale(1.14); }
+  }
+  .swatches { display: inline-flex; gap: 4px; align-items: center; vertical-align: middle; margin-left: 6px; }
+  .swatch { width: 12px; height: 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.45); display: inline-block; }
   .card {
     background: var(--glass-bg); border: 1px solid var(--line); border-radius: 14px;
     padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
@@ -283,6 +303,7 @@ const HTML_UI = `<!doctype html>
       <div class="stage-wrap">
         <div id="codexStage" class="stage">
           <img id="codexBgImg" class="stage-bg-img" alt=""/>
+          <div id="codexFx" class="codex-fx"><div id="codexOrbA" class="orb" style="width:52%;height:52%;left:8%;top:6%;"></div><div id="codexOrbB" class="orb b" style="width:48%;height:48%;right:6%;bottom:6%;"></div></div>
           <div id="codexWin" class="codex-win">
             <div id="codexSb" class="codex-sb">
               <div class="codex-sb-title">Codex</div>
@@ -327,6 +348,29 @@ const HTML_UI = `<!doctype html>
         </div>
         <label class="toggle"><span data-i18n="codexApplyCli"></span><input id="codexApplyCli" type="checkbox" checked/></label>
         <label class="toggle"><span data-i18n="codexSwitchDesktop"></span><input id="codexSwitchDesktop" type="checkbox"/></label>
+        <label class="toggle"><span data-i18n="codexOverlayEnabled"></span><input id="codexOverlayEnabled" type="checkbox" checked/></label>
+        <div class="row">
+          <div class="label"><span data-i18n="codexOverlayOpacity"></span><span class="val" id="v_codexOverlayOpacity">18%</span></div>
+          <input id="codexOverlayOpacity" type="range" min="0" max="0.42" step="0.01" value="0.18"/>
+        </div>
+        <div class="row">
+          <div class="label"><span data-i18n="codexOverlayMask"></span><span class="val" id="v_codexOverlayMask">50%</span></div>
+          <input id="codexOverlayMask" type="range" min="0" max="0.9" step="0.05" value="0.5"/>
+        </div>
+        <label class="toggle"><span data-i18n="codexOverlayMotion"></span><input id="codexOverlayMotion" type="checkbox" checked/></label>
+        <div class="row">
+          <div class="label"><span data-i18n="codexOverlayIntensity"></span><span class="val" id="v_codexOverlayIntensity">78%</span></div>
+          <input id="codexOverlayIntensity" type="range" min="0" max="1" step="0.05" value="0.78"/>
+        </div>
+        <div class="row">
+          <div class="label"><span data-i18n="chatEffectStyle"></span></div>
+          <div id="codexStyleSeg" class="pill-seg">
+            <button type="button" data-style="aurora_motes" class="active" data-i18n="styleAurora"></button>
+            <button type="button" data-style="particles" data-i18n="styleParticles"></button>
+            <button type="button" data-style="streams" data-i18n="styleStreams"></button>
+            <button type="button" data-style="minimal" data-i18n="styleMinimal"></button>
+          </div>
+        </div>
       </section>
 
       <section class="card">
@@ -454,7 +498,10 @@ const I18N = {
     mockCodexInput: "输入任务…", codexCardStyle: "窗口与同步", codexVariantLabel: "明暗变体",
     variantDark: "深色", variantLight: "浅色", codexGlassLabel: "透明玻璃窗口（透出壁纸）",
     codexContrast: "对比度", codexApplyCli: "同步写入 Codex CLI（.tmTheme + config.toml）",
-    codexSwitchDesktop: "应用时同时切换桌面壁纸", codexCardColors: "手动微调颜色（纯鼠标）",
+    codexSwitchDesktop: "应用时同时切换桌面壁纸",
+    codexOverlayEnabled: "叠加实时壁纸与动效层（免改 Codex）", codexOverlayOpacity: "叠加背景透明度",
+    codexOverlayMask: "文字区柔化护眼", codexOverlayMotion: "启用实时动效", codexOverlayIntensity: "动效强度",
+    codexCardColors: "手动微调颜色（纯鼠标）",
     colorSurface: "背景 surface", colorInk: "文字 ink", colorAccent: "强调 accent", colorSkill: "徽章 skill",
     codexCodeTheme: "语法高亮基线 (codeThemeId)", codexCardOutput: "桌面端导入串", codexCopyBtn: "复制 codex-theme-v1",
     codexPasteHint: "点「一键应用并复制」后已写入剪贴板与 CLI；去 Codex 设置 → 外观 → 导入，右键输入框点「粘贴」即可（全程无需键盘）。",
@@ -471,7 +518,7 @@ const I18N = {
     fitMode: "适配模式", fitContain: "原比例", fitCover: "铺满裁切", scaleEnabled: "允许缩放", zoom: "缩放比例",
     focusX: "水平焦点", focusY: "垂直焦点",
     loading: "正在加载本机壁纸…", connected: "已连接：", syncing: "正在应用…", synced: "已同步 Antigravity 主题",
-    importedOk: "已导入壁纸：", importFail: "导入失败：", codexApplied: "已应用并自动复制到剪贴板！CLI 已更新，去 Codex 桌面端外观导入框右键 → 粘贴即可。",
+    importedOk: "已导入壁纸：", matchedMotion: "，自动匹配动效：", importFail: "导入失败：", codexApplied: "已应用主题与实时背景动效叠加层并复制到剪贴板！CLI 已更新，去 Codex 外观导入框右键 → 粘贴即可。",
     codexAppliedNoClip: "已生成并更新主题；点「复制 codex-theme-v1」后在 Codex 外观导入框右键粘贴。",
     desktopSwitched: " | 已切换桌面壁纸", desktopFail: " | 桌面壁纸切换未完成：", copied: "已复制 codex-theme-v1。", errPrefix: "错误："
   },
@@ -484,7 +531,10 @@ const I18N = {
     mockCodexInput: "Type a task…", codexCardStyle: "Window & Sync", codexVariantLabel: "Variant",
     variantDark: "Dark", variantLight: "Light", codexGlassLabel: "Translucent glass (show desktop)",
     codexContrast: "Contrast", codexApplyCli: "Also update Codex CLI (.tmTheme + config.toml)",
-    codexSwitchDesktop: "Also switch desktop wallpaper on Apply", codexCardColors: "Tune Colors (mouse only)",
+    codexSwitchDesktop: "Also switch desktop wallpaper on Apply",
+    codexOverlayEnabled: "Live wallpaper & motion overlay", codexOverlayOpacity: "Overlay image opacity",
+    codexOverlayMask: "Center text veil", codexOverlayMotion: "Enable live motion", codexOverlayIntensity: "Motion intensity",
+    codexCardColors: "Tune Colors (mouse only)",
     colorSurface: "Surface", colorInk: "Ink", colorAccent: "Accent", colorSkill: "Skill",
     codexCodeTheme: "Syntax baseline (codeThemeId)", codexCardOutput: "Desktop import string", codexCopyBtn: "Copy codex-theme-v1",
     codexPasteHint: "After clicking Apply & Copy, open Codex Settings > Appearance > Import, right-click the box, and click Paste (no keyboard needed).",
@@ -501,7 +551,7 @@ const I18N = {
     fitMode: "Fit mode", fitContain: "Original ratio", fitCover: "Fill & crop", scaleEnabled: "Allow zoom", zoom: "Zoom",
     focusX: "Focus X", focusY: "Focus Y",
     loading: "Loading local wallpapers…", connected: "Connected: ", syncing: "Applying…", synced: "Synced Antigravity theme",
-    importedOk: "Imported wallpaper: ", importFail: "Import failed: ", codexApplied: "Applied & copied to clipboard! CLI updated; right-click > Paste in Codex Desktop Settings > Appearance > Import.",
+    importedOk: "Imported wallpaper: ", matchedMotion: " | matched motion: ", importFail: "Import failed: ", codexApplied: "Applied theme & live overlay and copied to clipboard! CLI updated; right-click > Paste in Codex Settings > Appearance > Import.",
     codexAppliedNoClip: "Theme applied; click Copy codex-theme-v1 and right-click > Paste in Codex Desktop.",
     desktopSwitched: " | desktop wallpaper switched", desktopFail: " | desktop switch skipped: ", copied: "Copied codex-theme-v1.", errPrefix: "Error: "
   }
@@ -521,6 +571,7 @@ let agyMode = "style_companion";
 let visual = {};
 let codexVariant = "auto";
 let codexCodeTheme = "auto";
+let codexEffectStyle = "aurora_motes";
 let codexOverrides = { surface: "", ink: "", accent: "", skill: "" };
 let lastPreview = null;
 let previewTimer = null;
@@ -600,6 +651,9 @@ function updateReadouts() {
   }
   $("v_zoom").textContent = Number($("zoom").value).toFixed(2) + "×";
   $("v_codexContrast").textContent = $("codexContrast").value;
+  $("v_codexOverlayOpacity").textContent = Math.round(Number($("codexOverlayOpacity").value) * 100) + "%";
+  $("v_codexOverlayMask").textContent = Math.round(Number($("codexOverlayMask").value) * 100) + "%";
+  $("v_codexOverlayIntensity").textContent = Math.round(Number($("codexOverlayIntensity").value) * 100) + "%";
 }
 
 function collectVisual() {
@@ -638,7 +692,15 @@ function collectCodexArgs() {
     accent: codexOverrides.accent || undefined,
     skill: codexOverrides.skill || undefined,
     applyCliConfig: $("codexApplyCli").checked,
-    switchDesktop: $("codexSwitchDesktop").checked
+    switchDesktop: $("codexSwitchDesktop").checked,
+    overlay: {
+      enabled: $("codexOverlayEnabled").checked,
+      wallpaperOpacity: Number($("codexOverlayOpacity").value),
+      centerMask: Number($("codexOverlayMask").value),
+      motionEnabled: $("codexOverlayMotion").checked,
+      motionIntensity: Number($("codexOverlayIntensity").value),
+      effectStyle: codexEffectStyle
+    }
   };
 }
 
@@ -666,6 +728,15 @@ function renderCodexPreview(data) {
   if (!codexOverrides.ink) $("codexColorInk").value = th.ink;
   if (!codexOverrides.accent) $("codexColorAccent").value = th.accent;
   if (!codexOverrides.skill) $("codexColorSkill").value = th.semanticColors.skill;
+  const ovOn = $("codexOverlayEnabled").checked;
+  const ovImgOp = ovOn ? Number($("codexOverlayOpacity").value) : 0;
+  const fx = $("codexFx");
+  const fxOn = ovOn && $("codexOverlayMotion").checked;
+  fx.style.opacity = fxOn ? String(Number($("codexOverlayIntensity").value)) : "0";
+  $("codexBgImg").style.opacity = String(ovOn ? Math.min(1, 0.35 + ovImgOp * 1.45) : 0.25);
+  const acc = cx.accents || [th.accent, th.semanticColors.skill];
+  $("codexOrbA").style.background = acc[0] || th.accent;
+  $("codexOrbB").style.background = acc[1] || th.semanticColors.skill;
 }
 
 function renderAgyPreview(data) {
@@ -728,6 +799,17 @@ function fillForm(state) {
   setActiveBtn("fitSeg", "data-fit", visual.fitMode || "contain");
   wallpapers = state.wallpapers || [];
   currentWp = state.current?.monitors?.Monitor0?.wallpaper || wallpapers[0] || null;
+  if (state.codexOverlay) {
+    $("codexOverlayEnabled").checked = state.codexOverlay.enabled !== false;
+    if (state.codexOverlay.wallpaperOpacity !== undefined) $("codexOverlayOpacity").value = String(state.codexOverlay.wallpaperOpacity);
+    if (state.codexOverlay.centerMask !== undefined) $("codexOverlayMask").value = String(state.codexOverlay.centerMask);
+    $("codexOverlayMotion").checked = state.codexOverlay.motionEnabled !== false;
+    if (state.codexOverlay.motionIntensity !== undefined) $("codexOverlayIntensity").value = String(state.codexOverlay.motionIntensity);
+    if (state.codexOverlay.effectStyle) {
+      codexEffectStyle = state.codexOverlay.effectStyle;
+      setActiveBtn("codexStyleSeg", "data-style", codexEffectStyle);
+    }
+  }
   updateReadouts();
   applyLang();
 }
@@ -770,8 +852,21 @@ $("importFileInput").addEventListener("change", async () => {
     if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
     selectedTarget = data.wallpaper.id;
     codexOverrides = { surface: "", ink: "", accent: "", skill: "" };
+    if (data.recommendedMotion) {
+      const m = data.recommendedMotion;
+      codexEffectStyle = m.chatEffectStyle || codexEffectStyle;
+      setActiveBtn("codexStyleSeg", "data-style", codexEffectStyle);
+      $("codexOverlayMotion").checked = true;
+      if (m.chatMotionIntensity !== undefined) $("codexOverlayIntensity").value = String(m.chatMotionIntensity);
+      setActiveBtn("styleSeg", "data-style", m.chatEffectStyle || "aurora_motes");
+      if (m.motionIntensity !== undefined) $("motionIntensity").value = String(m.motionIntensity);
+      if (m.chatMotionIntensity !== undefined) $("chatMotionIntensity").value = String(m.chatMotionIntensity);
+      $("motionEnabled").checked = true;
+      $("chatMotionEnabled").checked = true;
+    }
     await loadState(true);
-    setStatus(t().importedOk + data.wallpaper.title, "ok");
+    const fxLabel = data.recommendedMotion?.chatEffectStyle || codexEffectStyle;
+    setStatus(t().importedOk + data.wallpaper.title + t().matchedMotion + fxLabel, "ok");
   } catch (err) {
     setStatus(t().importFail + err.message, "err");
   } finally {
@@ -786,6 +881,10 @@ for (const [id, key] of [["codexColorSurface","surface"],["codexColorInk","ink"]
 }
 $("codexTranslucent").addEventListener("change", schedulePreview);
 $("codexContrast").addEventListener("input", schedulePreview);
+$("codexStyleSeg").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { codexEffectStyle = b.getAttribute("data-style"); setActiveBtn("codexStyleSeg", "data-style", codexEffectStyle); schedulePreview(); } });
+for (const id of ["codexOverlayEnabled","codexOverlayMotion","codexOverlayOpacity","codexOverlayMask","codexOverlayIntensity"]) {
+  $(id).addEventListener($(id).type === "range" ? "input" : "change", () => { updateReadouts(); renderCodexPreview(lastPreview); });
+}
 $("codexResetPaletteBtn").addEventListener("click", () => { codexOverrides = { surface: "", ink: "", accent: "", skill: "" }; schedulePreview(); });
 $("codexApplyBtn").addEventListener("click", async () => {
   $("codexApplyBtn").disabled = true; setStatus(t().syncing);
@@ -923,6 +1022,7 @@ export function createControlPanelServer(options = {}) {
       statePath: options.statePath,
       themeDir: options.themeDir,
       codexHome: options.codexHome,
+      codexOverlayPath: options.codexOverlayPath,
       encoder: options.encoder,
       disableSampling: options.disableSampling
     });
@@ -957,6 +1057,7 @@ export function createControlPanelServer(options = {}) {
           systemLocale: Intl.DateTimeFormat().resolvedOptions().locale || "en",
           lastSync: state.lastSync,
           current,
+          codexOverlay: readCodexOverlayConfig(options.codexOverlayPath),
           wallpapers: catalog.items.map((w) => ({
             id: w.id,
             title: w.title,
@@ -1015,38 +1116,28 @@ export function createControlPanelServer(options = {}) {
       }
       try {
         const body = await readJsonBody(req, MAX_IMPORT_BODY_BYTES);
-        const b64 = typeof body.dataBase64 === "string" ? body.dataBase64.trim() : "";
-        if (!b64) {
-          sendJson(res, 400, { error: "Missing image dataBase64" });
-          return;
-        }
-        const buf = Buffer.from(b64, "base64");
-        if (buf.length < 16 || buf.length > MAX_IMPORT_IMAGE_BYTES) {
-          sendJson(res, 400, { error: "Image size must be between 16 bytes and 16 MiB" });
-          return;
-        }
-        const ext = detectImageSignature(buf);
-        if (!ext) {
-          sendJson(res, 400, { error: "Unsupported file format; only PNG, JPEG, and WebP images are allowed" });
-          return;
-        }
-        const id = `imp-${Date.now()}-${crypto.randomBytes(2).toString("hex")}`;
-        const importedRoot = resolveImportedWallpapersDir(options);
-        const wpDir = path.join(importedRoot, id);
-        fs.mkdirSync(wpDir, { recursive: true });
-        const imgName = `wallpaper${ext}`;
-        fs.writeFileSync(path.join(wpDir, imgName), buf);
-        const rawTitle = typeof body.title === "string" && body.title.trim() ? body.title.trim() : path.basename(String(body.filename || id));
-        const title = rawTitle.slice(0, 80);
-        fs.writeFileSync(
-          path.join(wpDir, "project.json"),
-          JSON.stringify({ title, type: "scene", file: imgName, preview: imgName, tags: ["imported"] }, null, 2) + "\n",
-          "utf8"
-        );
-        sendJson(res, 200, {
-          imported: true,
-          wallpaper: { id, title, type: "scene", source: "imported", tags: ["imported"] }
+        const result = importLocalImageWallpaper(body, {
+          importedDir: options.importedDir,
+          disableSampling: options.disableSampling
         });
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, err?.statusCode || 500, { error: err instanceof Error ? err.message : String(err) });
+      }
+      return;
+    }
+
+    if (req.method === "POST" && urlPath === "/api/codex/overlay") {
+      if (!isAllowedOrigin(req)) {
+        sendJson(res, 403, { error: "Forbidden origin" });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const current = readCodexOverlayConfig(options.codexOverlayPath);
+        const patch = body.toggle ? { enabled: !current.enabled } : body;
+        const written = writeCodexOverlayConfig(patch, options.codexOverlayPath);
+        sendJson(res, 200, { overlayConfigPath: written.configPath, overlay: written.config });
       } catch (err) {
         sendJson(res, err?.statusCode || 500, { error: err instanceof Error ? err.message : String(err) });
       }
@@ -1072,6 +1163,7 @@ export function createControlPanelServer(options = {}) {
           ink: body.ink,
           accent: body.accent,
           skill: body.skill,
+          overlay: body.overlay,
           writeCliTheme: true,
           applyCliConfig: Boolean(body.applyCliConfig),
           copyToClipboard: isApply ? true : Boolean(body.copyToClipboard)

@@ -68,6 +68,8 @@ html, body {
   margin: 0 auto;
 }
 .topbar {
+  position: relative;
+  z-index: 100;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -152,8 +154,9 @@ button.primary.dirty {
   top: calc(100% + 6px);
   right: 0;
   width: 320px;
-  max-width: 90vw;
-  z-index: 40;
+  max-width: min(340px, calc(100vw - 28px));
+  max-height: 360px;
+  z-index: 200;
   border-radius: 14px;
   background: var(--glass-pop-bg);
   border: 1px solid var(--glass-border);
@@ -178,13 +181,18 @@ button.primary.dirty {
 }
 .wp-search:focus { border-color: var(--accent); }
 .wp-list {
-  max-height: 260px;
+  max-height: 240px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
   display: flex;
   flex-direction: column;
   gap: 3px;
-  scrollbar-color: rgba(145, 175, 225, 0.35) transparent;
+  scrollbar-color: rgba(145, 175, 225, 0.42) transparent;
 }
+.wp-list::-webkit-scrollbar { width: 6px; }
+.wp-list::-webkit-scrollbar-thumb { background: rgba(145, 175, 225, 0.36); border-radius: 999px; }
+.wp-list::-webkit-scrollbar-track { background: transparent; }
 .wp-item {
   width: 100%;
   text-align: left;
@@ -227,6 +235,8 @@ button.primary.dirty {
 .badge.dirty { color: var(--warn-fg); border-color: var(--warn-fg); }
 .badge.saved { color: var(--ok-fg); border-color: var(--ok-fg); }
 .preview-card {
+  position: relative;
+  z-index: 1;
   border-radius: 14px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -382,6 +392,8 @@ button.primary.dirty {
   flex-shrink: 0;
 }
 .grid {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 10px;

@@ -544,8 +544,89 @@ function inferAtmosphere(wallpaper, mode, dominant) {
   return "calm_atmospheric";
 }
 
-function inferRhythm(wallpaper) {
+export function inferColorMotionPreset(styleContext = {}) {
+  const candidates =
+    Array.isArray(styleContext.accents) && styleContext.accents.length
+      ? styleContext.accents
+      : Array.isArray(styleContext.palette) && styleContext.palette.length
+        ? styleContext.palette
+        : ["#6ea2ff", "#9b87f5"];
+  const hsls = candidates
+    .map((hex) => hexToRgb(hex))
+    .filter(Boolean)
+    .map((rgb) => rgbToHsl(rgb.r, rgb.g, rgb.b));
+  const dominant = pickDominantHsl(candidates);
+  const avgSat = hsls.length
+    ? hsls.reduce((sum, item) => sum + item.s, 0) / hsls.length
+    : 0.45;
+  let hueSpread = 0;
+  for (let i = 0; i < hsls.length; i++) {
+    for (let j = i + 1; j < hsls.length; j++) {
+      hueSpread = Math.max(hueSpread, circularHueDist(hsls[i].h, hsls[j].h));
+    }
+  }
+  const avgLum = Number.isFinite(Number(styleContext.avgLuminance))
+    ? Number(styleContext.avgLuminance)
+    : 0.3;
+
+  let chatEffectStyle = "aurora_motes";
+  let motionStyle = "harmonic_glow";
+  let pace = "gentle";
+  let cycleSec = 13;
+  let cues = ["color_aurora", "soft_bloom"];
+
+  if (hueSpread >= 55 && avgSat >= 0.42) {
+    chatEffectStyle = "aurora_motes";
+    motionStyle = "aurora_ribbons";
+    pace = "flowing";
+    cycleSec = 12;
+    cues = ["color_aurora", "luminous_motes"];
+  } else if (avgSat >= 0.62 && (dominant.h >= 300 || dominant.h <= 55)) {
+    chatEffectStyle = "streams";
+    motionStyle = "kinetic_streams";
+    pace = "rhythmic";
+    cycleSec = 11;
+    cues = ["energy_streams", "warm_glow"];
+  } else if (avgLum >= 0.55 || (dominant.h >= 165 && dominant.h <= 245 && avgSat >= 0.3)) {
+    chatEffectStyle = "particles";
+    motionStyle = "drifting_particles";
+    pace = "gentle";
+    cycleSec = 14;
+    cues = ["starlight_particles", "soft_bloom"];
+  } else if (avgSat < 0.25) {
+    chatEffectStyle = "minimal";
+    motionStyle = "ambient_drift";
+    pace = "calm";
+    cycleSec = 18;
+    cues = ["subtle_breath", "soft_mist"];
+  }
+
+  const boost = Math.min(0.28, avgSat * 0.22 + (hueSpread / 180) * 0.12);
+  const motionIntensity = Number((avgSat < 0.25 ? 0.48 : Math.min(0.9, 0.62 + boost)).toFixed(2));
+  const chatMotionIntensity = Number(
+    (avgSat < 0.25 ? 0.55 : Math.min(0.94, 0.68 + boost)).toFixed(2)
+  );
+
+  return {
+    atmosphere: styleContext.atmosphere || (avgLum > 0.62 ? "airy_daylight" : "calm_atmospheric"),
+    pace,
+    cycleSec,
+    motionStyle,
+    chatEffectStyle,
+    motionIntensity,
+    chatMotionIntensity,
+    cues,
+    colorStats: {
+      dominantHue: Math.round(dominant.h),
+      avgSat: Number(avgSat.toFixed(2)),
+      hueSpread: Math.round(hueSpread)
+    }
+  };
+}
+
+function inferRhythm(wallpaper, colorPreset = null) {
   const mp = wallpaper.motionProfile || {};
+  const isImported = Array.isArray(wallpaper.tags) && wallpaper.tags.includes("imported");
   const cues = [];
   let pace = "calm";
   let cycleSec = 18;
@@ -578,6 +659,14 @@ function inferRhythm(wallpaper) {
   if (mp.kind === "web") {
     cues.push("web_interactive");
     motionStyle = "layered_orbs";
+  }
+  if ((cues.length === 0 || isImported) && colorPreset) {
+    return {
+      pace: colorPreset.pace,
+      cycleSec: colorPreset.cycleSec,
+      motionStyle: colorPreset.motionStyle,
+      cues: cues.length ? [...new Set([...cues, ...colorPreset.cues])] : [...colorPreset.cues]
+    };
   }
   if (cues.length === 0) cues.push("subtle_breath");
 
@@ -635,7 +724,14 @@ export function extractStyleProfile(wallpaper, options = {}) {
       ? sampledAccents
       : selectDiverseAccents([...sampledAccents, ...derivedAccents], 4);
   const atmosphere = inferAtmosphere(wallpaper, mode, dominant);
-  const rhythm = inferRhythm(wallpaper);
+  const colorPreset = inferColorMotionPreset({
+    accents,
+    palette,
+    avgLuminance,
+    mode,
+    atmosphere
+  });
+  const rhythm = inferRhythm(wallpaper, colorPreset);
   const themeSeeds = buildThemeSeeds(
     accents.length ? [...accents, ...palette] : palette,
     mode,
@@ -657,6 +753,7 @@ export function extractStyleProfile(wallpaper, options = {}) {
     sampledPreview: sampled.sampled,
     atmosphere,
     rhythm,
+    recommendedMotion: colorPreset,
     themeSeeds
   };
   profile.geminiPrompt = buildGeminiCompanionPrompt(profile);
