@@ -16,6 +16,7 @@ import {
 } from "../src/style-extractor.mjs";
 import { switchLocalWallpaper } from "../src/we-catalog.mjs";
 import { findSteamPath, locateWallpaperEngine } from "../src/we-locator.mjs";
+import { encodeRgbaToPng } from "../src/tex-extractor.mjs";
 
 function makeTinyJpegBuffer() {
   return Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]);
@@ -256,6 +257,52 @@ test("config-less macOS MCP server falls back to first local wallpaper and switc
     assert.ok(invoked.args.includes("--"));
     assert.equal(invoked.args[invoked.args.length - 2], path.resolve(path.join(wpDir, "preview.jpg")));
     assert.equal(invoked.args[invoked.args.length - 1], "1");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("real macOS sips color sampling and JPEG encoding (darwin only)", (t) => {
+  if (process.platform !== "darwin") {
+    t.skip("macOS only");
+    return;
+  }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agy-mac-live-"));
+  try {
+    const w = 64;
+    const h = 32;
+    const rgba = Buffer.alloc(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const off = (y * w + x) * 4;
+        if (x < w / 2) {
+          rgba[off] = 45;
+          rgba[off + 1] = 110;
+          rgba[off + 2] = 235;
+        } else {
+          rgba[off] = 155;
+          rgba[off + 1] = 120;
+          rgba[off + 2] = 225;
+        }
+        rgba[off + 3] = 255;
+      }
+    }
+    const pngPath = path.join(tmp, "sample.png");
+    fs.writeFileSync(pngPath, encodeRgbaToPng(rgba, w, h));
+
+    const sampled = samplePreviewColors(pngPath);
+    assert.equal(sampled.sampled, true);
+    assert.ok(sampled.palette.length > 0);
+    assert.ok(sampled.accents.length >= 2, `expected >=2 accents, got ${sampled.accents}`);
+    assert.ok(sampled.avgLuminance > 0.1);
+
+    const enc = reencodeImageToJpeg(pngPath, { profiles: [{ maxWidth: 48, quality: 82 }] });
+    assert.equal(enc.ok, true);
+    assert.equal(enc.srcWidth, w);
+    assert.equal(enc.srcHeight, h);
+    assert.equal(enc.outWidth, 48);
+    assert.equal(enc.buffer[0], 0xff);
+    assert.equal(enc.buffer[1], 0xd8);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
