@@ -76,17 +76,27 @@ function queryRegValue(regKey, valueName) {
   }
 }
 
-export function findSteamPath() {
+export function findSteamPath(options = {}) {
+  const platform = options.platform || process.platform;
+  const homeDir = options.homeDir || os.homedir();
   if (process.env.STEAM_PATH && fs.existsSync(process.env.STEAM_PATH)) {
     return path.resolve(process.env.STEAM_PATH);
   }
-  const candidates = [
-    queryRegValue("HKCU\\Software\\Valve\\Steam", "SteamPath"),
-    queryRegValue("HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam", "InstallPath"),
-    "C:\\Program Files (x86)\\Steam",
-    "D:\\Steam",
-    "E:\\Steam"
-  ];
+  const candidates =
+    platform === "win32"
+      ? [
+          queryRegValue("HKCU\\Software\\Valve\\Steam", "SteamPath"),
+          queryRegValue("HKLM\\SOFTWARE\\WOW6432Node\\Valve\\Steam", "InstallPath"),
+          "C:\\Program Files (x86)\\Steam",
+          "D:\\Steam",
+          "E:\\Steam"
+        ]
+      : platform === "darwin"
+        ? [path.join(homeDir, "Library", "Application Support", "Steam")]
+        : [
+            path.join(homeDir, ".local", "share", "Steam"),
+            path.join(homeDir, ".steam", "steam")
+          ];
   for (const c of candidates) {
     if (c && fs.existsSync(c)) {
       return path.resolve(c);
@@ -95,13 +105,32 @@ export function findSteamPath() {
   return null;
 }
 
-function collectRoots(installDir, steamLibraries) {
+function hasWallpaperChildren(dir) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  let checked = 0;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    checked++;
+    if (fs.existsSync(path.join(dir, entry.name, "project.json"))) return true;
+    if (checked >= 20) break;
+  }
+  return false;
+}
+
+function collectRoots(installDir, steamLibraries, options = {}) {
+  const platform = options.platform || process.platform;
+  const homeDir = options.homeDir || os.homedir();
   const seen = new Set();
   const roots = [];
   const addRoot = (source, dir) => {
     if (!dir || !fs.existsSync(dir)) return;
     const resolved = path.resolve(dir);
-    const key = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+    const key = platform === "win32" ? resolved.toLowerCase() : resolved;
     if (seen.has(key)) return;
     seen.add(key);
     roots.push({ source, dir: resolved });
@@ -117,6 +146,25 @@ function collectRoots(installDir, steamLibraries) {
     }
     addRoot("myprojects", path.join(installDir, "projects", "myprojects"));
     addRoot("default", path.join(installDir, "projects", "defaultprojects"));
+    if (hasWallpaperChildren(installDir)) {
+      addRoot("local", installDir);
+    }
+  }
+  const extraDirsRaw = options.wallpapersDir ?? process.env.WE_WALLPAPERS_DIR;
+  if (extraDirsRaw) {
+    const extraDirs = Array.isArray(extraDirsRaw)
+      ? extraDirsRaw
+      : String(extraDirsRaw).split(path.delimiter);
+    for (const d of extraDirs) {
+      if (d && d.trim()) addRoot("local", d.trim());
+    }
+  }
+  if (platform === "darwin" && !options.skipDefaultMacPaths) {
+    addRoot("open_we", path.join(homeDir, "Documents", "Open Wallpaper Engine"));
+    addRoot(
+      "wallpaper_machine",
+      path.join(homeDir, "Library", "Application Support", "WallpaperMachine", "Library")
+    );
   }
   return roots;
 }
@@ -145,6 +193,8 @@ function detectExecutable(installDir, options = {}) {
 }
 
 export function locateWallpaperEngine(options = {}) {
+  const platform = options.platform || process.platform;
+  const homeDir = options.homeDir || os.homedir();
   const overrideDir = options.installDir || process.env.WE_INSTALL_DIR;
   let installDir = null;
   let steamLibraries = [];
@@ -155,7 +205,7 @@ export function locateWallpaperEngine(options = {}) {
       installDir = resolved;
     }
   } else {
-    const steamPath = findSteamPath();
+    const steamPath = findSteamPath({ platform, homeDir });
     if (steamPath) {
       const vdfPath = path.join(steamPath, "steamapps", "libraryfolders.vdf");
       if (fs.existsSync(vdfPath)) {
@@ -184,12 +234,18 @@ export function locateWallpaperEngine(options = {}) {
 
   const configPath = installDir ? path.join(installDir, "config.json") : null;
   return {
+    platform,
     installDir,
     configPath: configPath && fs.existsSync(configPath) ? configPath : null,
     executablePath: detectExecutable(installDir, {
       checkRunningProcess: Boolean(options.checkRunningProcess)
     }),
-    roots: collectRoots(installDir, steamLibraries)
+    roots: collectRoots(installDir, steamLibraries, {
+      platform,
+      homeDir,
+      wallpapersDir: options.wallpapersDir,
+      skipDefaultMacPaths: Boolean(options.installDir) && !options.homeDir
+    })
   };
 }
 

@@ -60,7 +60,7 @@ const TOOLS = [
       properties: {
         source: {
           type: "string",
-          enum: ["all", "workshop", "myprojects", "default"],
+          enum: ["all", "workshop", "myprojects", "default", "local", "open_we", "wallpaper_machine"],
           description: "Filter by local source root."
         },
         type: {
@@ -338,7 +338,11 @@ function assetDescriptorToDataUri(descriptor) {
 
 export function createToolHandler(options = {}) {
   const getEnv = (envOpts = {}) =>
-    locateWallpaperEngine({ installDir: options.installDir, ...envOpts });
+    locateWallpaperEngine({
+      installDir: options.installDir,
+      wallpapersDir: options.wallpapersDir,
+      ...envOpts
+    });
   const statePath = options.statePath;
   const themeDirOverride = options.themeDir;
   const execRunner = options.execRunner;
@@ -350,11 +354,22 @@ export function createToolHandler(options = {}) {
       return findLocalWallpaper(env, String(target).trim());
     }
     const current = getCurrentWallpapers(env);
-    const mon = current.monitors?.[monitorKey];
-    if (!mon?.wallpaper) {
-      throw new Error(`No active local wallpaper found on ${monitorKey}`);
+    const mon = current.monitors?.[monitorKey] || Object.values(current.monitors || {}).find((m) => m?.wallpaper);
+    if (mon?.wallpaper) return mon.wallpaper;
+
+    const state = getBridgeState(statePath);
+    if (state.selectedTarget) {
+      try {
+        return findLocalWallpaper(env, state.selectedTarget);
+      } catch {
+        // fall through to first available local wallpaper
+      }
     }
-    return mon.wallpaper;
+    const firstItem = listLocalWallpapers(env, { limit: 1, offset: 0 }).items[0];
+    if (firstItem) return findLocalWallpaper(env, firstItem.id);
+    throw new Error(
+      `No local wallpaper found on ${monitorKey}. On macOS, set WE_WALLPAPERS_DIR to your local Wallpaper Engine folder (e.g. copied 431960 directory).`
+    );
   }
 
   function getStyleProfileCached(wp, visual) {
@@ -394,15 +409,22 @@ export function createToolHandler(options = {}) {
   function buildPanelSnapshot(env) {
     const state = getBridgeState(statePath);
     const current = getCurrentWallpapers(env);
-    const mon0 = current.monitors?.Monitor0?.wallpaper || null;
     const allItems = listAllWallpapers(env);
+    let activeWp = current.monitors?.Monitor0?.wallpaper || null;
+    if (!activeWp) {
+      try {
+        activeWp = resolveWallpaperTarget(env, null, "Monitor0");
+      } catch {
+        activeWp = allItems[0] || null;
+      }
+    }
     return {
       mode: state.mode,
       cloneModeEnabled: state.cloneModeEnabled,
       selectedTarget: state.selectedTarget,
       visual: state.visual,
       systemLocale: Intl.DateTimeFormat().resolvedOptions().locale || "en",
-      currentWallpaper: mon0 ? { id: mon0.id, title: mon0.title, type: mon0.type } : null,
+      currentWallpaper: activeWp ? { id: activeWp.id, title: activeWp.title, type: activeWp.type } : null,
       wallpapers: allItems.map((w) => ({
         id: w.id,
         title: w.title,
@@ -508,15 +530,7 @@ export function createToolHandler(options = {}) {
       }
 
       case "inspect_we_wallpaper": {
-        if (args.target) {
-          return findLocalWallpaper(env, args.target);
-        }
-        const current = getCurrentWallpapers(env);
-        const mon0 = current.monitors?.Monitor0 || Object.values(current.monitors || {})[0];
-        if (!mon0?.wallpaper) {
-          throw new Error("No active local wallpaper found to inspect");
-        }
-        return mon0.wallpaper;
+        return resolveWallpaperTarget(env, args.target, "Monitor0");
       }
 
       case "switch_we_wallpaper": {
@@ -597,17 +611,7 @@ export function createToolHandler(options = {}) {
         const effectiveMode =
           args.mode && args.mode !== "auto" ? args.mode : state.mode;
         const monitorKey = args.monitor || "Monitor0";
-        let wp;
-        if (args.target) {
-          wp = findLocalWallpaper(env, args.target);
-        } else {
-          const current = getCurrentWallpapers(env);
-          const mon = current.monitors?.[monitorKey];
-          if (!mon?.wallpaper) {
-            throw new Error(`No active local wallpaper found on ${monitorKey}`);
-          }
-          wp = mon.wallpaper;
-        }
+        const wp = resolveWallpaperTarget(env, args.target, monitorKey);
         const effectiveVisual = normalizeVisualSettings(
           {
             motionEnabled: args.motionEnabled,

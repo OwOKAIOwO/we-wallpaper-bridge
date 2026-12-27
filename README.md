@@ -1,6 +1,6 @@
 # agy-we-wallpaper-bridge
 
-Local Wallpaper Engine MCP bridge and in-app theme control panel for Antigravity (Windows).
+Local Wallpaper Engine MCP bridge and in-app theme control panel for Antigravity (Windows & macOS).
 
 [English](#english) | [中文说明](#中文说明)
 
@@ -24,16 +24,17 @@ If a wallpaper cannot render directly, 1:1 Clone steps down through `direct_nati
 
 ### Requirements
 
-- Windows with Wallpaper Engine installed locally (discovered via Steam registry and `libraryfolders.vdf`, or override with `WE_INSTALL_DIR`)
 - Node.js `>= 22.0.0`
+- Windows: Wallpaper Engine installed locally (discovered via Steam registry and `libraryfolders.vdf`, or override with `WE_INSTALL_DIR`). Uses `System.Drawing` for color sampling and JPEG encoding.
+- macOS: Uses Apple's built-in `sips` for color sampling and JPEG resizing/encoding (works on Apple Silicon and Intel with no extra dependencies). Auto-scans Steam (`~/Library/Application Support/Steam`), Open Wallpaper Engine (`~/Documents/Open Wallpaper Engine`), and WallpaperMachine (`~/Library/Application Support/WallpaperMachine/Library`). If you copied a `431960` folder from Windows, point `WE_WALLPAPERS_DIR` at it. Desktop switching on macOS sets the extracted high-resolution still image through `System Events` (`osascript`).
 
-Color sampling and JPEG re-encoding rely on Windows `System.Drawing`. On macOS or Linux those steps fall back to `schemecolor` and static file copies.
+On Linux, sampling and JPEG re-encoding fall back to `schemecolor` and static file copies.
 
 ### Quick start
 
 Install dependencies and build/register the Antigravity plugin:
 
-```powershell
+```bash
 npm install
 npm run install:plugin
 ```
@@ -44,6 +45,7 @@ If you prefer a standalone MCP entry instead of `install:plugin`, copy [mcp_conf
 
 Optional environment variables:
 - `WE_INSTALL_DIR`: override the Wallpaper Engine install directory
+- `WE_WALLPAPERS_DIR`: extra local wallpaper folder(s) (separated by `;` on Windows or `:` on macOS/Linux), useful for copied `431960` folders
 - `WE_BRIDGE_THEME_DIR`: override the generated plugin directory (default: `~/.gemini/config/plugins/agy-we-wallpaper-theme`)
 - `WE_BRIDGE_STATE_PATH`: override state JSON path (default: `./state/bridge-state.json`)
 - `WE_BRIDGE_CACHE_DIR`: override decoded `.tex` cache directory (default: `./state/hd-cache`)
@@ -64,7 +66,7 @@ Optional environment variables:
 
 ### CLI commands
 
-```powershell
+```bash
 npm run build           # Build single-file panel (dist/panel-app.html)
 npm run install:plugin  # Build and install plugin + MCP config
 npm run panel           # Standalone browser panel on http://127.0.0.1:43196
@@ -87,7 +89,7 @@ Extra flags for `scripts/sync-companion.mjs`:
 
 ## 中文说明
 
-这个项目是一个只读本地 Wallpaper Engine 的 MCP 桥和 Antigravity 应用内控制面板（Windows 版）。它不会拉取创意工坊，也不会在仓库里打包任何壁纸素材。在面板里点一次「应用更新」，会同时生成 `WE Companion`（风格联动）和 `WE 1:1 Clone`（一比一复刻）两个预设，方便在 `Settings > Appearance > Preset` 里随时切换。
+这个项目是一个只读本地 Wallpaper Engine 的 MCP 桥和 Antigravity 应用内控制面板（支持 Windows 和 macOS）。它不会拉取创意工坊，也不会在仓库里打包任何壁纸素材。在面板里点一次「应用更新」，会同时生成 `WE Companion`（风格联动）和 `WE 1:1 Clone`（一比一复刻）两个预设，方便在 `Settings > Appearance > Preset` 里随时切换。
 
 ### 两种模式
 
@@ -103,14 +105,15 @@ Extra flags for `scripts/sync-companion.mjs`:
 
 ### 环境要求
 
-- Windows，已本地安装 Wallpaper Engine（自动读 Steam 注册表与 `libraryfolders.vdf`，也可通过 `WE_INSTALL_DIR` 指定）
 - Node.js `>= 22.0.0`
+- Windows：已本地安装 Wallpaper Engine（自动读 Steam 注册表与 `libraryfolders.vdf`，也可通过 `WE_INSTALL_DIR` 指定），使用 `System.Drawing` 取色与编码 JPEG。
+- macOS：直接调用系统自带的 `sips` 完成取色与 JPEG 缩放编码（支持 Apple Silicon 和 Intel，无额外依赖）。会自动扫描 Steam（`~/Library/Application Support/Steam`）、Open Wallpaper Engine（`~/Documents/Open Wallpaper Engine`）和 WallpaperMachine（`~/Library/Application Support/WallpaperMachine/Library`）；如果是从 Windows 拷贝过来的 `431960` 壁纸目录，把 `WE_WALLPAPERS_DIR` 指向它即可。macOS 上切换桌面壁纸会通过 `System Events`（`osascript`）设置提取出的高清静态图。
 
-取色与 JPEG 重编码目前依赖 Windows 的 `System.Drawing`；在 macOS/Linux 上会退回到 `schemecolor` 和静态复制。
+Linux 上取色与 JPEG 重编码会退回到 `schemecolor` 和静态复制。
 
 ### 安装与使用
 
-```powershell
+```bash
 npm install
 npm run install:plugin
 ```
@@ -121,6 +124,7 @@ npm run install:plugin
 
 可选环境变量：
 - `WE_INSTALL_DIR`：手动指定 Wallpaper Engine 安装目录
+- `WE_WALLPAPERS_DIR`：追加本地壁纸目录（Windows 用 `;` 分隔，macOS/Linux 用 `:` 分隔），适合指向拷贝过来的 `431960` 目录
 - `WE_BRIDGE_THEME_DIR`：覆盖生成的主题插件目录（默认 `~/.gemini/config/plugins/agy-we-wallpaper-theme`）
 - `WE_BRIDGE_STATE_PATH`：覆盖状态文件路径（默认 `./state/bridge-state.json`）
 - `WE_BRIDGE_CACHE_DIR`：覆盖 `.tex` 解码缓存目录（默认 `./state/hd-cache`）
@@ -141,7 +145,7 @@ npm run install:plugin
 
 ### 常用命令
 
-```powershell
+```bash
 npm run build           # 构建单文件面板 dist/panel-app.html
 npm run install:plugin  # 构建并安装插件与 MCP 配置
 npm run panel           # 启动备用浏览器面板 http://127.0.0.1:43196

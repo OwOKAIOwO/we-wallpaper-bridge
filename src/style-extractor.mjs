@@ -1,8 +1,11 @@
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const SUPPORTED_SAMPLE_EXTS = new Set([".jpg", ".jpeg", ".png", ".bmp", ".gif"]);
+const MAC_SUPPORTED_SAMPLE_EXTS = new Set([".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"]);
 
 export function hexToRgb(hex) {
   if (typeof hex !== "string") return null;
@@ -115,16 +118,178 @@ export function alphaToHex(opacity) {
     .padStart(2, "0");
 }
 
+function maskShift(mask) {
+  let m = mask >>> 0;
+  if (m === 0) return 0;
+  let shift = 0;
+  while ((m & 1) === 0 && shift < 32) {
+    m >>>= 1;
+    shift++;
+  }
+  return shift;
+}
+
+function readMaskedChannel(val, mask, shift) {
+  const m = mask >>> 0;
+  if (m === 0) return 0;
+  const maxVal = m >>> shift;
+  const raw = (val & m) >>> shift;
+  return maxVal === 255 ? raw : Math.round((raw * 255) / maxVal);
+}
+
+export function parseBmpToRgbPixels(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 54 || buf[0] !== 0x42 || buf[1] !== 0x4d) {
+    throw new Error("Invalid BMP header");
+  }
+  const pixelOffset = buf.readUInt32LE(10);
+  const dibSize = buf.readUInt32LE(14);
+  const width = buf.readInt32LE(18);
+  const rawHeight = buf.readInt32LE(22);
+  const bpp = buf.readUInt16LE(28);
+  const compression = buf.readUInt32LE(30);
+  if (width <= 0 || rawHeight === 0) {
+    throw new Error(`Invalid BMP dimensions: ${width}x${rawHeight}`);
+  }
+  const height = Math.abs(rawHeight);
+  const bottomUp = rawHeight > 0;
+  if (!(bpp === 24 && compression === 0) && !(bpp === 32 && (compression === 0 || compression === 3))) {
+    throw new Error(`Unsupported BMP format: bpp=${bpp}, compression=${compression}`);
+  }
+  const bytesPerPixel = bpp / 8;
+  const rowStride = (width * bytesPerPixel + 3) & ~3;
+  if (pixelOffset + rowStride * height > buf.length) {
+    throw new Error("BMP pixel data truncated");
+  }
+
+  let rMask = 0x00ff0000;
+  let gMask = 0x0000ff00;
+  let bMask = 0x000000ff;
+  if (bpp === 32 && compression === 3 && (dibSize >= 52 || pixelOffset >= 66) && buf.length >= 66) {
+    const rm = buf.readUInt32LE(54);
+    const gm = buf.readUInt32LE(58);
+    const bm = buf.readUInt32LE(62);
+    if (rm && gm && bm) {
+      rMask = rm;
+      gMask = gm;
+      bMask = bm;
+    }
+  }
+  const rShift = maskShift(rMask);
+  const gShift = maskShift(gMask);
+  const bShift = maskShift(bMask);
+
+  const rgb = new Uint8Array(width * height * 3);
+  for (let y = 0; y < height; y++) {
+    const srcRow = bottomUp ? height - 1 - y : y;
+    const rowOff = pixelOffset + srcRow * rowStride;
+    for (let x = 0; x < width; x++) {
+      const di = (y * width + x) * 3;
+      const si = rowOff + x * bytesPerPixel;
+      if (bpp === 24) {
+        rgb[di] = buf[si + 2];
+        rgb[di + 1] = buf[si + 1];
+        rgb[di + 2] = buf[si];
+      } else if (compression === 3) {
+        const val = buf.readUInt32LE(si);
+        rgb[di] = readMaskedChannel(val, rMask, rShift);
+        rgb[di + 1] = readMaskedChannel(val, gMask, gShift);
+        rgb[di + 2] = readMaskedChannel(val, bMask, bShift);
+      } else {
+        rgb[di] = buf[si + 2];
+        rgb[di + 1] = buf[si + 1];
+        rgb[di + 2] = buf[si];
+      }
+    }
+  }
+  return { width, height, rgb };
+}
+
+export function analyzeRgbPixels(rgb, pixelCount) {
+  if (!rgb || !pixelCount || pixelCount <= 0) {
+    return { palette: [], accents: [], accentCandidates: [], avgLuminance: null, sampled: false };
+  }
+  const buckets = new Map();
+  const accentBuckets = new Map();
+  let lumSum = 0;
+  for (let i = 0; i < pixelCount; i++) {
+    const off = i * 3;
+    const r = rgb[off];
+    const g = rgb[off + 1];
+    const b = rgb[off + 2];
+    lumSum += (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
+    const rq = Math.min(255, Math.floor(r / 24) * 24 + 12);
+    const gq = Math.min(255, Math.floor(g / 24) * 24 + 12);
+    const bq = Math.min(255, Math.floor(b / 24) * 24 + 12);
+    const k = rgbToHex(rq, gq, bq);
+    buckets.set(k, (buckets.get(k) || 0) + 1);
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    const ch = mx - mn;
+    if (ch >= 24 && mx >= 96) {
+      const existing = accentBuckets.get(k);
+      if (existing) existing.count += 1;
+      else accentBuckets.set(k, { count: 1, chroma: ch, mx });
+    }
+  }
+  const palette = [...buckets.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([hex]) => hex);
+  const accentCandidates = [...accentBuckets.entries()]
+    .sort((a, b) => {
+      const sa = Math.sqrt(a[1].count) * a[1].chroma * (a[1].mx / 255.0);
+      const sb = Math.sqrt(b[1].count) * b[1].chroma * (b[1].mx / 255.0);
+      return sb - sa;
+    })
+    .slice(0, 32)
+    .map(([hex, v]) => ({ hex, count: v.count }));
+  const accents = selectDiverseAccents(accentCandidates, 4);
+  const avgLuminance = Number((lumSum / pixelCount).toFixed(4));
+  return {
+    palette,
+    accents,
+    accentCandidates,
+    avgLuminance: Number.isFinite(avgLuminance) ? avgLuminance : null,
+    sampled: palette.length > 0
+  };
+}
+
+function samplePreviewColorsMac(previewPath, options = {}) {
+  const tmpBmp = path.join(
+    os.tmpdir(),
+    `agy-we-sample-${process.pid}-${crypto.randomBytes(6).toString("hex")}.bmp`
+  );
+  const sipsRunner =
+    typeof options.sipsRunner === "function"
+      ? options.sipsRunner
+      : (args) => execFileSync("sips", args, { timeout: 5000, stdio: ["ignore", "pipe", "ignore"] });
+  try {
+    sipsRunner(["-z", "36", "36", "-s", "format", "bmp", path.resolve(previewPath), "--out", tmpBmp]);
+    const buf = fs.readFileSync(tmpBmp);
+    const parsed = parseBmpToRgbPixels(buf);
+    return analyzeRgbPixels(parsed.rgb, parsed.width * parsed.height);
+  } catch {
+    return { palette: [], accents: [], accentCandidates: [], avgLuminance: null, sampled: false };
+  } finally {
+    fs.rmSync(tmpBmp, { force: true });
+  }
+}
+
 export function samplePreviewColors(previewPath, options = {}) {
-  if (options.disableSampling || process.platform !== "win32") {
+  const platform = options.platform || process.platform;
+  if (options.disableSampling || (platform !== "win32" && platform !== "darwin")) {
     return { palette: [], accents: [], accentCandidates: [], avgLuminance: null, sampled: false };
   }
   if (!previewPath || !fs.existsSync(previewPath)) {
     return { palette: [], accents: [], accentCandidates: [], avgLuminance: null, sampled: false };
   }
   const ext = path.extname(previewPath).toLowerCase();
-  if (!SUPPORTED_SAMPLE_EXTS.has(ext)) {
+  const allowedExts = platform === "darwin" ? MAC_SUPPORTED_SAMPLE_EXTS : SUPPORTED_SAMPLE_EXTS;
+  if (!allowedExts.has(ext)) {
     return { palette: [], accents: [], accentCandidates: [], avgLuminance: null, sampled: false };
+  }
+  if (platform === "darwin") {
+    return samplePreviewColorsMac(previewPath, options);
   }
 
   const psScript = [

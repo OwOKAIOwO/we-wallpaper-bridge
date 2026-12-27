@@ -2,7 +2,7 @@
   "name": "agy-we-wallpaper-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "Local-only MCP bridge connecting Antigravity to Wallpaper Engine",
+  "description": "Local-only Wallpaper Engine MCP bridge and in-app theme panel for Antigravity (Windows & macOS)",
   "type": "module",
   "engines": {
     "node": ">=22.0.0"
@@ -15,7 +15,7 @@
     "panel": "node src/control-panel.mjs",
     "sync:companion": "node scripts/sync-companion.mjs --mode style_companion",
     "sync:clone": "node scripts/sync-companion.mjs --mode exact_clone",
-    "test": "node --test test/bridge.test.mjs test/round2.test.mjs test/round3.test.mjs test/panel.test.mjs test/mcp-app.test.mjs test/tex.test.mjs"
+    "test": "node --test test/bridge.test.mjs test/round2.test.mjs test/round3.test.mjs test/panel.test.mjs test/mcp-app.test.mjs test/tex.test.mjs test/macos.test.mjs"
   },
   "devDependencies": {
     "@modelcontextprotocol/ext-apps": "^2.2.0",

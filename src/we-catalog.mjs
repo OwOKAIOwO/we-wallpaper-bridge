@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { readPkgIndex, readPkgSceneJson } from "./pkg-reader.mjs";
+import { resolveHighResSourceImage } from "./tex-extractor.mjs";
 import {
   findRootForPath,
   isPathInsideRoots,
@@ -483,7 +484,12 @@ export function listLocalWallpapers(env, filters = {}) {
 
 export function getCurrentWallpapers(env) {
   if (!env.configPath || !fs.existsSync(env.configPath)) {
-    return { userKey: null, monitors: {}, error: "Wallpaper Engine config.json not found" };
+    return {
+      userKey: null,
+      monitors: {},
+      note: "Wallpaper Engine config.json not found (normal on macOS without Windows WE); select a local wallpaper from discovered roots.",
+      error: "Wallpaper Engine config.json not found"
+    };
   }
   const parsed = safeReadJson(env.configPath);
   if (!parsed.data) {
@@ -566,11 +572,54 @@ export function findLocalWallpaper(env, idOrPath) {
 export async function switchLocalWallpaper(env, idOrPath, options = {}) {
   const wallpaper = findLocalWallpaper(env, idOrPath);
   const monitor = Number.isInteger(options.monitor) && options.monitor >= 0 ? options.monitor : 0;
+  const platform = options.platform || env.platform || process.platform;
+  const dryRun = Boolean(options.dryRun);
+
+  if (!env.executablePath && platform === "darwin") {
+    const hd = resolveHighResSourceImage(wallpaper, { cacheDir: options.cacheDir });
+    const imagePath = hd?.imagePath || wallpaper.previewPath;
+    if (!imagePath || !fs.existsSync(imagePath)) {
+      throw new Error("No local image found to set as macOS desktop wallpaper");
+    }
+    if (path.extname(imagePath).toLowerCase() === ".gif") {
+      throw new Error("macOS desktop picture does not support animated .gif; provide a static PNG/JPEG/WebP wallpaper or extract a scene texture");
+    }
+    const resolvedImg = path.resolve(imagePath);
+    const appleScript = [
+      "on run argv",
+      "  set imgPath to POSIX file (item 1 of argv)",
+      "  set monIdx to (item 2 of argv) as integer",
+      '  tell application "System Events"',
+      "    if monIdx > 0 and monIdx <= (count of desktops) then",
+      "      set picture of desktop monIdx to imgPath",
+      "    else",
+      "      set picture of current desktop to imgPath",
+      "    end if",
+      "  end tell",
+      "end run"
+    ].join("\n");
+    const cmdArgs = ["-e", appleScript, "--", resolvedImg, String(monitor + 1)];
+    if (!dryRun) {
+      const runner = options.execRunner || ((cmd, args) => execFileAsync(cmd, args));
+      await runner("osascript", cmdArgs);
+    }
+    return {
+      switched: !dryRun,
+      dryRun,
+      platform: "darwin",
+      method: "macos_desktop_picture",
+      executablePath: "osascript",
+      args: cmdArgs,
+      imagePath: resolvedImg,
+      monitor,
+      wallpaper
+    };
+  }
+
   if (!fs.existsSync(wallpaper.projectPath)) {
     throw new Error(`Missing project.json: ${wallpaper.projectPath}`);
   }
   const args = ["-control", "openWallpaper", "-file", wallpaper.projectPath, "-monitor", String(monitor)];
-  const dryRun = Boolean(options.dryRun);
 
   if (!dryRun) {
     if (!env.executablePath) {

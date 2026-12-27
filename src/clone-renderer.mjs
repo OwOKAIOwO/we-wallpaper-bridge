@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   SVG_MAX_BYTES,
@@ -172,18 +174,78 @@ function defaultWindowsJpegEncode(imagePath, maxWidth, quality) {
   return Buffer.from(raw, "base64");
 }
 
+export function parseSipsDimensions(output) {
+  const text = String(output || "");
+  const mw = text.match(/pixelWidth:\s*(\d+)/i);
+  const mh = text.match(/pixelHeight:\s*(\d+)/i);
+  if (!mw || !mh) return null;
+  const srcWidth = Number(mw[1]);
+  const srcHeight = Number(mh[1]);
+  if (!Number.isFinite(srcWidth) || !Number.isFinite(srcHeight) || srcWidth <= 0 || srcHeight <= 0) {
+    return null;
+  }
+  return { srcWidth, srcHeight };
+}
+
+export function createMacJpegEncoder(execFn) {
+  const runSips =
+    typeof execFn === "function"
+      ? execFn
+      : (args) =>
+          execFileSync("sips", args, {
+            encoding: "utf8",
+            timeout: 15000,
+            stdio: ["ignore", "pipe", "ignore"]
+          });
+  return (imagePath, maxWidth, quality) => {
+    const resolved = path.resolve(imagePath);
+    const dimOut = runSips(["-g", "pixelWidth", "-g", "pixelHeight", resolved]);
+    const dims = parseSipsDimensions(dimOut) || { srcWidth: 1024, srcHeight: 1024 };
+    const needsResize = dims.srcWidth > maxWidth;
+    const outWidth = needsResize ? maxWidth : dims.srcWidth;
+    const outHeight = needsResize
+      ? Math.max(1, Math.round(dims.srcHeight * (maxWidth / dims.srcWidth)))
+      : dims.srcHeight;
+    const tmpJpg = path.join(
+      os.tmpdir(),
+      `agy-we-jpg-${process.pid}-${crypto.randomBytes(6).toString("hex")}.jpg`
+    );
+    const args = ["-s", "format", "jpeg", "-s", "formatOptions", String(quality)];
+    if (needsResize) args.push("--resampleWidth", String(maxWidth));
+    args.push(resolved, "--out", tmpJpg);
+    try {
+      runSips(args);
+      const buffer = fs.readFileSync(tmpJpg);
+      return {
+        buffer,
+        srcWidth: dims.srcWidth,
+        srcHeight: dims.srcHeight,
+        outWidth,
+        outHeight
+      };
+    } finally {
+      fs.rmSync(tmpJpg, { force: true });
+    }
+  };
+}
+
+const defaultMacJpegEncode = createMacJpegEncoder();
+
 export function reencodeImageToJpeg(imagePath, options = {}) {
   if (!imagePath || !fs.existsSync(imagePath)) {
     return { ok: false, reason: "source image not found" };
   }
+  const platform = options.platform || process.platform;
   const targetMaxBytes = Number.isFinite(options.targetMaxBytes) ? options.targetMaxBytes : 365000;
   const profiles = Array.isArray(options.profiles) && options.profiles.length ? options.profiles : ENCODE_PROFILES;
   const encoder =
     typeof options.encoder === "function"
       ? options.encoder
-      : process.platform === "win32"
+      : platform === "win32"
         ? defaultWindowsJpegEncode
-        : null;
+        : platform === "darwin"
+          ? defaultMacJpegEncode
+          : null;
   if (!encoder) {
     return { ok: false, reason: "JPEG re-encoder unavailable on this platform" };
   }
