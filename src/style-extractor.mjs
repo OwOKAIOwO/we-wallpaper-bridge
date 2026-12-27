@@ -453,8 +453,8 @@ export function buildThemeSeeds(palette, mode = "dark", options = {}) {
       ? Math.max(0, Math.min(1, options.sidebarOpacity))
       : 0.68;
   const cardBorderAlpha =
-    cardOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.22, 0.04 + cardOpacity * 0.24));
-  const cardBorderStrongAlpha = alphaToHex(Math.min(0.32, 0.1 + cardOpacity * 0.28));
+    cardOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.24, 0.05 + cardOpacity * 0.24));
+  const cardBorderStrongAlpha = alphaToHex(Math.min(0.38, 0.12 + cardOpacity * 0.3));
   const cardStrongAlpha = alphaToHex(Math.min(0.48, Math.max(0.22, cardOpacity + 0.16)));
   const sidebarStrongAlpha = alphaToHex(Math.min(0.92, Math.max(0.55, sidebarOpacity + 0.14)));
 
@@ -503,8 +503,8 @@ export function buildThemeSeeds(palette, mode = "dark", options = {}) {
       : ensureContrast("#f8fafc", primary, 4.5);
   const codeForeground = ensureContrast(hslToHex(accentHue, 0.78, 0.74), cardBase, 4.5);
   const link = ensureContrast(hslToHex((baseHue + 12) % 360, 0.85, 0.72), cardBase, 4.5);
-  const borderRgb = hslToHex(baseHue, 0.38, 0.68);
-  const cardBorderRgb = hslToHex(baseHue, 0.42, 0.72);
+  const borderRgb = hslToHex(baseHue, 0.36, 0.82);
+  const cardBorderRgb = hslToHex(baseHue, 0.38, 0.88);
 
   return {
     background,
@@ -516,7 +516,7 @@ export function buildThemeSeeds(palette, mode = "dark", options = {}) {
     sidebarStrong: withAlpha(sidebarBase, sidebarStrongAlpha),
     card: withAlpha(cardBase, alphaToHex(cardOpacity)),
     cardStrong: withAlpha(cardBase, cardStrongAlpha),
-    homeGlow: withAlpha(primary, "28"),
+    homeGlow: withAlpha(primary, "34"),
     border: withAlpha(borderRgb, "18"),
     borderStrong: withAlpha(borderRgb, "2a"),
     cardBorder: withAlpha(cardBorderRgb, cardBorderAlpha),

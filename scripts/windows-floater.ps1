@@ -154,30 +154,82 @@ $form.ShowInTaskbar = $false
 $form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
 $form.Location = Get-InitialPosition $form.Width $form.Height
 $form.Region = New-Object System.Drawing.Region (New-RoundedRectPath 0 0 $form.Width $form.Height 17)
-$form.BackColor = [System.Drawing.Color]::FromArgb(19, 30, 56)
+$form.BackColor = [System.Drawing.Color]::FromArgb(18, 29, 56)
+$form.Opacity = 0.90
 $form.Cursor = [System.Windows.Forms.Cursors]::Hand
+$script:hovered = $false
+
+$form.Add_MouseEnter({
+  $script:hovered = $true
+  $form.Opacity = 0.98
+  $form.Invalidate()
+})
+$form.Add_MouseLeave({
+  $script:hovered = $false
+  $form.Opacity = 0.90
+  $form.Invalidate()
+})
 
 $form.Add_Paint({
   param($sender, $e)
   $g = $e.Graphics
   $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-  $rect = New-Object System.Drawing.Rectangle(0, 0, $sender.Width, $sender.Height)
+  $w = $sender.Width
+  $h = $sender.Height
+  $rect = New-Object System.Drawing.Rectangle(0, 0, $w, $h)
+  # Base translucent indigo liquid-glass gradient
   $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
     $rect,
-    [System.Drawing.Color]::FromArgb(255, 19, 30, 56),
-    [System.Drawing.Color]::FromArgb(255, 31, 46, 86),
-    15
+    [System.Drawing.Color]::FromArgb(255, 18, 29, 56),
+    [System.Drawing.Color]::FromArgb(255, 34, 52, 98),
+    20
   )
   $g.FillRectangle($grad, $rect)
-  $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(170, 110, 162, 255), 1.5)
-  $borderPath = New-RoundedRectPath 1 1 ($sender.Width - 2) ($sender.Height - 2) 16
+  # Curved upper-half specular glass sheen
+  $sheenH = [int]($h * 0.5)
+  $sheenRect = New-Object System.Drawing.Rectangle(2, 1, ($w - 4), $sheenH)
+  $sheenPath = New-RoundedRectPath 2 1 ($w - 4) ($sheenH + 6) 15
+  $sheenGrad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+    $sheenRect,
+    [System.Drawing.Color]::FromArgb($(if ($script:hovered) { 104 } else { 82 }), 255, 255, 255),
+    [System.Drawing.Color]::FromArgb(6, 255, 255, 255),
+    90
+  )
+  $savedClip = $g.Clip
+  $g.SetClip((New-Object System.Drawing.Rectangle(0, 0, $w, $sheenH)))
+  $g.FillPath($sheenGrad, $sheenPath)
+  $g.Clip = $savedClip
+  # Inner bottom caustic highlight
+  $causticPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(46, 165, 210, 255), 1.2)
+  $g.DrawArc($causticPen, 10, ($h - 14), ($w - 20), 11, 0, 180)
+  # Luminous liquid-glass outer rim
+  $rimAlpha = if ($script:hovered) { 215 } else { 175 }
+  $rimColor = if ($script:hovered) {
+    [System.Drawing.Color]::FromArgb($rimAlpha, 195, 224, 255)
+  } else {
+    [System.Drawing.Color]::FromArgb($rimAlpha, 140, 188, 255)
+  }
+  $pen = New-Object System.Drawing.Pen($rimColor, 1.5)
+  $borderPath = New-RoundedRectPath 1 1 ($w - 2) ($h - 2) 16
   $g.DrawPath($pen, $borderPath)
-  $dotBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 110, 162, 255))
-  $g.FillEllipse($dotBrush, 13, 12, 11, 11)
+  # Glowing dual-ring cyan-blue / lavender orb
+  $haloBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(95, 139, 92, 246))
+  $g.FillEllipse($haloBrush, 10, 9, 17, 17)
+  $orbGrad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+    (New-Object System.Drawing.Rectangle(12, 11, 13, 13)),
+    [System.Drawing.Color]::FromArgb(255, 96, 186, 255),
+    [System.Drawing.Color]::FromArgb(255, 167, 139, 250),
+    45
+  )
+  $g.FillEllipse($orbGrad, 12, 11, 13, 13)
+  $specDot = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(185, 255, 255, 255))
+  $g.FillEllipse($specDot, 15, 13, 4, 3)
+  # Crisp pill label
   $font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
-  $txtBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 234, 240, 255))
-  $g.DrawString($L_PILL, $font, $txtBrush, 30, 9)
-  $txtBrush.Dispose(); $font.Dispose(); $dotBrush.Dispose(); $borderPath.Dispose(); $pen.Dispose(); $grad.Dispose()
+  $txtBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 238, 244, 255))
+  $g.DrawString($L_PILL, $font, $txtBrush, 32, 9)
+  $txtBrush.Dispose(); $font.Dispose(); $specDot.Dispose(); $orbGrad.Dispose(); $haloBrush.Dispose()
+  $borderPath.Dispose(); $pen.Dispose(); $causticPen.Dispose(); $sheenGrad.Dispose(); $sheenPath.Dispose(); $grad.Dispose()
 })
 
 $tray = New-Object System.Windows.Forms.NotifyIcon
