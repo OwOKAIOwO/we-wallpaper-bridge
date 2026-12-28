@@ -36,12 +36,30 @@ const EXCLUDED_SYSTEM_PROCESSES = new Set([
   "lockapp"
 ]);
 
+const EXCLUDED_MAC_PROCESSES = new Set([
+  "finder",
+  "loginwindow",
+  "dock",
+  "systemuiserver",
+  "controlcenter",
+  "notificationcenter",
+  "wewallpaperbridgehelper"
+]);
+
 export function resolveCodexOverlayConfigPath(overridePath) {
   return path.resolve(overridePath || process.env.WE_BRIDGE_CODEX_OVERLAY_PATH || DEFAULT_OVERLAY_CONFIG_PATH);
 }
 
 export function resolveCodexOverlayScriptPath() {
   return path.join(PROJECT_ROOT, "scripts", "windows-codex-overlay.ps1");
+}
+
+export function resolveMacHelperSourcePath() {
+  return path.join(PROJECT_ROOT, "scripts", "macos", "WEWallpaperBridgeHelper.swift");
+}
+
+export function resolveMacHelperBinaryPath(overrideDir) {
+  return path.join(overrideDir || path.join(PROJECT_ROOT, "state", "bin"), "WEWallpaperBridgeHelper");
 }
 
 function clamp(val, min, max, fallback) {
@@ -247,13 +265,75 @@ export function writeCodexOverlayConfig(patch = {}, overridePath) {
   return { configPath: target, config: next };
 }
 
+export function parseMacRunningAppsOutput(stdout) {
+  const lines = String(stdout || "").split(/\r?\n/);
+  const seen = new Set();
+  const result = [];
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const parts = line.split("\t");
+    if (parts.length < 2) continue;
+    const pid = Number(parts[0]) || 0;
+    const proc = String(parts[1] || "").replace(CTRL_RE, "").trim();
+    const title = String(parts.slice(2).join("\t") || proc).replace(CTRL_RE, "").trim();
+    if (!proc) continue;
+    const key = proc.toLowerCase();
+    if (EXCLUDED_MAC_PROCESSES.has(key)) continue;
+    if (title.toLowerCase().includes("we wallpaper bridge")) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ processName: proc, title: title.slice(0, 100), pid });
+  }
+  result.sort((a, b) => a.processName.localeCompare(b.processName));
+  return result;
+}
+
 export function listRunningOverlayApps(options = {}) {
   const platform = options.platform || process.platform;
+  const runner =
+    options.execRunner ||
+    ((cmd, args, opts) => execFileSync(cmd, args, opts));
+
+  if (platform === "darwin") {
+    const appleScript = [
+      'tell application "System Events"',
+      "  set outLines to {}",
+      "  repeat with p in (every application process whose background only is false)",
+      "    try",
+      "      set pidVal to unix id of p as string",
+      "      set appName to name of p as string",
+      "      set winTitle to appName",
+      "      try",
+      "        if (count of windows of p) > 0 then",
+      "          set t to name of window 1 of p",
+      '          if t is not missing value and t is not "" then set winTitle to t as string',
+      "        end if",
+      "      end try",
+      "      set end of outLines to pidVal & tab & appName & tab & winTitle",
+      "    end try",
+      "  end repeat",
+      "  set AppleScript's text item delimiters to linefeed",
+      "  return outLines as string",
+      "end tell"
+    ].join("\n");
+    try {
+      const out = runner(
+        "osascript",
+        ["-e", appleScript],
+        { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] }
+      );
+      return parseMacRunningAppsOutput(out);
+    } catch {
+      return [];
+    }
+  }
+
   if (platform !== "win32") return [];
   try {
     const cmd =
       "Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero -and $_.MainWindowTitle } | Select-Object @{n='processName';e={$_.ProcessName}}, @{n='title';e={$_.MainWindowTitle}}, @{n='pid';e={$_.Id}} | ConvertTo-Json -Compress";
-    const out = execFileSync(
+    const out = runner(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", cmd],
       { encoding: "utf8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }

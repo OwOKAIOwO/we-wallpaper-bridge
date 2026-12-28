@@ -57,7 +57,8 @@ flowchart LR
 
 - Node.js `>= 22.0.0`
 - **Windows**: Wallpaper Engine installed locally via Steam (auto-detected via registry and `libraryfolders.vdf`, or set `WE_INSTALL_DIR`). Uses `System.Drawing` for sampling and JPEG encoding.
-- **macOS**: Uses built-in Apple `sips` for sampling and JPEG encoding (Apple Silicon and Intel, no extra dependencies). Auto-scans `~/Library/Application Support/Steam`, `~/Documents/Open Wallpaper Engine`, and `~/Library/Application Support/WallpaperMachine/Library`. To use a `431960` folder copied from Windows, point `WE_WALLPAPERS_DIR` at it.
+- **macOS**: Uses built-in Apple `sips` for sampling and JPEG encoding (Apple Silicon and Intel, no extra dependencies). Auto-scans `~/Library/Application Support/Steam`, `~/Documents/Open Wallpaper Engine` (including its sandbox container), and `~/Library/Application Support/WallpaperMachine/Library`. To use a `431960` folder copied from Windows, point `WE_WALLPAPERS_DIR` at it.
+  - **One-click macOS setup**: Run `npm run setup:macos` (or `bash scripts/setup-macos.sh`) to install `WallpaperMachine` (via Homebrew or GitHub Releases DMG), install the Antigravity & Codex plugins, compile the native Swift Liquid Glass floating pill + click-through per-app overlay (`scripts/macos/WEWallpaperBridgeHelper.swift`), register its `LaunchAgent`, and run `probe`. Pass `--engine open-we` to jump to `Open Wallpaper Engine`, `--steamcmd` to set up Workshop downloads, or `--dry-run` to preview.
 
 ### Install for Antigravity
 

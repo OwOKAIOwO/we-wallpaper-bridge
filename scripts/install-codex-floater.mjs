@@ -1,8 +1,9 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { ensureMacHelperBuilt } from "./codex-floater.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WIN_VBS_NAME = "WE-Wallpaper-Codex-Floater.vbs";
@@ -98,7 +99,33 @@ export function installCodexFloater(options = {}) {
     fs.mkdirSync(agentsDir, { recursive: true });
     const plistPath = path.join(agentsDir, MAC_PLIST_NAME);
     fs.writeFileSync(plistPath, buildMacLaunchAgentPlist(nodeExe, floaterScript, args), "utf8");
-    return { platform, installed: true, entryPath: plistPath, started: false };
+
+    let started = false;
+    let helperBuild = null;
+    if (!options.noStart && (options.execRunner || process.platform === "darwin")) {
+      helperBuild = ensureMacHelperBuilt({ execRunner: options.execRunner });
+      const runner =
+        options.execRunner || ((cmd, cmdArgs, opts) => execFileSync(cmd, cmdArgs, opts));
+      const uid = typeof process.getuid === "function" ? process.getuid() : 501;
+      try {
+        runner("launchctl", ["bootstrap", `gui/${uid}`, plistPath], {
+          stdio: "ignore",
+          timeout: 10000
+        });
+        started = true;
+      } catch {
+        try {
+          runner("launchctl", ["load", "-w", plistPath], {
+            stdio: "ignore",
+            timeout: 10000
+          });
+          started = true;
+        } catch {
+          started = false;
+        }
+      }
+    }
+    return { platform, installed: true, entryPath: plistPath, started, helperBuild };
   }
 
   return { platform, installed: false, entryPath: null, started: false };
@@ -114,6 +141,26 @@ export function uninstallCodexFloater(options = {}) {
   }
   if (platform === "darwin") {
     const plistPath = path.join(resolveMacLaunchAgentsDir(options), MAC_PLIST_NAME);
+    if (!options.noUnload && (options.execRunner || process.platform === "darwin")) {
+      const runner =
+        options.execRunner || ((cmd, cmdArgs, opts) => execFileSync(cmd, cmdArgs, opts));
+      const uid = typeof process.getuid === "function" ? process.getuid() : 501;
+      try {
+        runner("launchctl", ["bootout", `gui/${uid}`, plistPath], {
+          stdio: "ignore",
+          timeout: 10000
+        });
+      } catch {
+        try {
+          runner("launchctl", ["unload", plistPath], {
+            stdio: "ignore",
+            timeout: 10000
+          });
+        } catch {
+          // ignore if agent was not loaded
+        }
+      }
+    }
     const existed = fs.existsSync(plistPath);
     if (existed) fs.rmSync(plistPath, { force: true });
     return { platform, removed: existed, entryPath: plistPath };

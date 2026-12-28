@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { parseFloaterArgs, resolveFloaterScriptPath } from "../scripts/codex-floater.mjs";
-import { resolveCodexOverlayScriptPath, writeCodexOverlayConfig } from "../src/codex-overlay.mjs";
+import {
+  resolveCodexOverlayScriptPath,
+  resolveMacHelperSourcePath,
+  writeCodexOverlayConfig
+} from "../src/codex-overlay.mjs";
 import {
   buildMacLaunchAgentPlist,
   buildStartupVbs,
@@ -137,4 +141,41 @@ test("windows-codex-overlay.ps1 parses and compiles cleanly under PowerShell (wi
     stdio: "pipe",
     windowsHide: true
   });
+});
+
+test("WEWallpaperBridgeHelper.swift exposes full macOS overlay/floater parity and typechecks on darwin", (t) => {
+  const swiftPath = resolveMacHelperSourcePath();
+  assert.ok(fs.existsSync(swiftPath));
+  const src = fs.readFileSync(swiftPath, "utf8");
+  const requiredSymbols = [
+    "ignoresMouseEvents",
+    "NSVisualEffectView",
+    "NSStatusItem",
+    "CGWindowListCopyWindowInfo",
+    "targetApps",
+    "profile",
+    "aurora_motes",
+    "particles",
+    "streams",
+    "minimal",
+    "centerMask",
+    "/api/codex/apply",
+    "/api/codex/overlay",
+    "Darwin"
+  ];
+  for (const sym of requiredSymbols) {
+    assert.ok(src.includes(sym), `WEWallpaperBridgeHelper.swift missing symbol: ${sym}`);
+  }
+  assert.ok(src.includes("flock("), "WEWallpaperBridgeHelper.swift must use flock single-instance lock");
+  assert.equal(src.includes(".cgPath"), false, "avoid macOS 14+ NSBezierPath.cgPath for macOS 13 compatibility");
+
+  if (process.platform !== "darwin") {
+    t.skip("macOS swiftc typecheck only");
+    return;
+  }
+  execFileSync(
+    "swiftc",
+    ["-typecheck", "-framework", "Cocoa", "-framework", "QuartzCore", swiftPath],
+    { stdio: "pipe", timeout: 120000 }
+  );
 });

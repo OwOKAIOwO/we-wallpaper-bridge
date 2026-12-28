@@ -51,10 +51,11 @@ function writeMergedPluginManifest(resolvedDir, pluginName, description) {
       existing = {};
     }
   }
+  const existingDesc = typeof existing.description === "string" ? existing.description.trim() : "";
   const merged = {
     ...existing,
     name: existing.name || pluginName,
-    description
+    description: existingDesc || description
   };
   fs.writeFileSync(pluginJsonPath, JSON.stringify(merged, null, 2) + "\n", "utf8");
   return pluginJsonPath;

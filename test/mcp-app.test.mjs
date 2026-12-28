@@ -7,6 +7,8 @@ import readline from "node:readline";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { PANEL_RESOURCE_URI } from "../src/mcp-server.mjs";
+import { installAntigravityPlugin } from "../scripts/install-plugin.mjs";
+import { writeCloneThemePlugin, writeCompanionThemePlugin } from "../src/theme-writer.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -188,5 +190,56 @@ test("MCP App exposes ui:// resource, entrypoints, in-memory preview, and Apply 
     rl.close();
     proc.kill();
     fs.rmSync(fx.tmp, { recursive: true, force: true });
+  }
+});
+
+test("installAntigravityPlugin writes logo, skill, stable description, and theme writers preserve them", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agy-we-inst-"));
+  const themeDir = path.join(tmp, "agy-we-wallpaper-theme");
+  fs.mkdirSync(themeDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(themeDir, "plugin.json"),
+    JSON.stringify({
+      name: "agy-we-wallpaper-theme",
+      description: "1:1 clone (ultra_hd_raster) theme generated from local Wallpaper Engine background (Test)."
+    }),
+    "utf8"
+  );
+  try {
+    const res = installAntigravityPlugin({ targetDir: themeDir, skipHtmlCheck: true });
+    assert.ok(fs.existsSync(res.logoPath));
+    assert.ok(fs.existsSync(res.skillPath));
+    assert.equal(res.manifest.logo, "assets/logo.svg");
+    assert.equal(res.manifest.version, "0.3.0");
+    assert.equal(res.manifest.displayName, "WE Wallpaper Bridge");
+    assert.ok(res.manifest.description.includes("WE 壁纸面板"));
+    assert.equal(res.manifest.description.startsWith("1:1 clone ("), false);
+
+    const skillText = fs.readFileSync(res.skillPath, "utf8");
+    assert.ok(skillText.includes("name: we-wallpaper"));
+
+    const styleProfile = {
+      sourceWallpaper: { id: "99", title: "Preserve Test" },
+      mode: "dark",
+      themeSeeds: { background: "#0f172a", foreground: "#e2e8f0", primary: "#60a5fa" }
+    };
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#0f172a"/></svg>`;
+    writeCompanionThemePlugin(themeDir, styleProfile, { homeSvg: svg, chatSvg: svg, chatColumnSvg: svg });
+    const afterCompanion = JSON.parse(fs.readFileSync(path.join(themeDir, "plugin.json"), "utf8"));
+    assert.equal(afterCompanion.description, res.manifest.description);
+    assert.equal(afterCompanion.logo, "assets/logo.svg");
+
+    writeCloneThemePlugin(themeDir, styleProfile, {
+      tier: "static_fallback",
+      homeAsset: { kind: "svg", svg },
+      chatAsset: { kind: "svg", svg },
+      chatColumnSvg: svg
+    });
+    const afterClone = JSON.parse(fs.readFileSync(path.join(themeDir, "plugin.json"), "utf8"));
+    assert.equal(afterClone.description, res.manifest.description);
+    assert.equal(afterClone.logo, "assets/logo.svg");
+    assert.equal(afterClone.version, "0.3.0");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });

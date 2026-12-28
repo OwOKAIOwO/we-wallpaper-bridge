@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_PLUGIN_DIR = path.join(
@@ -11,58 +11,159 @@ const DEFAULT_PLUGIN_DIR = path.join(
   "plugins",
   "agy-we-wallpaper-theme"
 );
-const targetDir = path.resolve(process.env.WE_BRIDGE_THEME_DIR || DEFAULT_PLUGIN_DIR);
-const appHtmlPath = path.join(PROJECT_ROOT, "dist", "panel-app.html");
+const REPO_URL = "https://github.com/OwOKAIOwO/we-wallpaper-bridge";
+const STABLE_DESCRIPTION =
+  "Local Wallpaper Engine bridge for Antigravity & Codex: in-app WE 壁纸面板 control panel, live Companion & 1:1 Clone themes, and multi-app wallpaper sync.";
 
-if (!fs.existsSync(appHtmlPath)) {
-  console.error(`Missing built panel HTML: ${appHtmlPath}\nRun "npm run build" first.`);
-  process.exit(1);
-}
+const PLUGIN_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="weFrame" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#6366f1"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <linearGradient id="weSky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="wePeak" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7dd3fc"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+  <rect x="13" y="21" width="102" height="72" rx="16" fill="url(#weSky)" stroke="url(#weFrame)" stroke-width="6"/>
+  <path d="M23 79 L49 48 L67 67 L81 52 L105 79 Z" fill="url(#wePeak)" opacity="0.92"/>
+  <circle cx="86" cy="40" r="9" fill="#e0f2fe"/>
+  <path d="M40 37 Q56 27 72 35" fill="none" stroke="#c084fc" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>
+  <rect x="44" y="101" width="40" height="8" rx="4" fill="url(#weFrame)"/>
+</svg>
+`;
 
-fs.mkdirSync(targetDir, { recursive: true });
+const PLUGIN_SKILL_MD = `---
+name: we-wallpaper
+description: Open the WE 壁纸面板 control panel, list or switch local Wallpaper Engine wallpapers, sync Antigravity WE Companion / WE 1:1 Clone themes, Codex themes, multi-agent native themes, and app wallpaper overlays.
+---
 
-const pluginJsonPath = path.join(targetDir, "plugin.json");
-let existing = {};
-if (fs.existsSync(pluginJsonPath)) {
+# WE Wallpaper Bridge
+
+Use the \`agy-we-wallpaper-theme_we\` MCP tools (local-only; never download Steam Workshop items):
+
+1. **Open the control panel**: Call \`open_wallpaper_panel\` to open **WE 壁纸面板** inside Antigravity with live Home/Chat preview and one-click Apply.
+2. **Inspect or switch wallpapers**: Use \`get_current_we_wallpaper\`, \`list_we_wallpapers\`, \`inspect_we_wallpaper\`, and \`switch_we_wallpaper\`.
+3. **Sync Antigravity themes**: Use \`set_clone_mode\`, \`set_background_settings\`, and \`sync_companion_background\` to update **WE Companion** and **WE 1:1 Clone** themes.
+4. **Sync Codex, other agents, and overlays**: Use \`sync_codex_theme\`, \`sync_agent_themes\`, and \`configure_app_overlay\` (supported on Windows and macOS).
+`;
+
+function readPackageVersion() {
   try {
-    const parsed = JSON.parse(fs.readFileSync(pluginJsonPath, "utf8"));
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      existing = parsed;
-    }
+    const pkg = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, "package.json"), "utf8"));
+    return typeof pkg.version === "string" && pkg.version.trim() ? pkg.version.trim() : "0.3.0";
   } catch {
-    existing = {};
+    return "0.3.0";
   }
 }
 
-const mergedManifest = {
-  ...existing,
-  name: existing.name || "agy-we-wallpaper-theme",
-  displayName: "WE Wallpaper Bridge",
-  version: "0.2.0",
-  description:
-    existing.description ||
-    "Local-only Wallpaper Engine bridge for Antigravity with live preview control panel, style-synced companion mode, and 1:1 clone fallback.",
-  suggestedPrompts: [
-    "打开 WE 壁纸面板",
-    "列出我本地安装的 Wallpaper Engine 壁纸",
-    "把当前壁纸同步成风格联动背景"
-  ]
-};
-fs.writeFileSync(pluginJsonPath, JSON.stringify(mergedManifest, null, 2) + "\n", "utf8");
+export function installAntigravityPlugin(options = {}) {
+  const targetDir = path.resolve(
+    options.targetDir || process.env.WE_BRIDGE_THEME_DIR || DEFAULT_PLUGIN_DIR
+  );
+  const appHtmlPath = options.appHtmlPath || path.join(PROJECT_ROOT, "dist", "panel-app.html");
+  if (!options.skipHtmlCheck && !fs.existsSync(appHtmlPath)) {
+    throw new Error(`Missing built panel HTML: ${appHtmlPath}\nRun "npm run build" first.`);
+  }
 
-const serverPath = path.resolve(PROJECT_ROOT, "src", "mcp-server.mjs");
-const mcpConfig = {
-  mcpServers: {
-    we: {
-      command: process.execPath,
-      args: [serverPath]
+  fs.mkdirSync(targetDir, { recursive: true });
+  const assetsDir = path.join(targetDir, "assets");
+  const skillDir = path.join(targetDir, "skills", "we-wallpaper");
+  fs.mkdirSync(assetsDir, { recursive: true });
+  fs.mkdirSync(skillDir, { recursive: true });
+
+  const logoPath = path.join(assetsDir, "logo.svg");
+  fs.writeFileSync(logoPath, PLUGIN_LOGO_SVG, "utf8");
+
+  const skillPath = path.join(skillDir, "SKILL.md");
+  fs.writeFileSync(skillPath, PLUGIN_SKILL_MD, "utf8");
+
+  const readmeSrc = path.join(PROJECT_ROOT, "README.md");
+  const readmeDest = path.join(targetDir, "README.md");
+  if (fs.existsSync(readmeSrc)) {
+    fs.copyFileSync(readmeSrc, readmeDest);
+  }
+
+  const pluginJsonPath = path.join(targetDir, "plugin.json");
+  let existing = {};
+  if (fs.existsSync(pluginJsonPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(pluginJsonPath, "utf8"));
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        existing = parsed;
+      }
+    } catch {
+      existing = {};
     }
   }
-};
-const mcpConfigPath = path.join(targetDir, "mcp_config.json");
-fs.writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig, null, 2) + "\n", "utf8");
 
-console.log(`Installed WE Wallpaper Bridge plugin to: ${targetDir}`);
-console.log(`  - ${pluginJsonPath}`);
-console.log(`  - ${mcpConfigPath}`);
-console.log(`  - panel HTML: ${appHtmlPath} (${fs.statSync(appHtmlPath).size} bytes)`);
+  const prevDesc = typeof existing.description === "string" ? existing.description.trim() : "";
+  const isAutoGeneratedDesc =
+    !prevDesc ||
+    prevDesc.startsWith("Style-synced companion theme generated from") ||
+    prevDesc.startsWith("1:1 clone (");
+
+  const mergedManifest = {
+    ...existing,
+    name: existing.name || "agy-we-wallpaper-theme",
+    displayName: "WE Wallpaper Bridge",
+    version: readPackageVersion(),
+    logo: "assets/logo.svg",
+    description: isAutoGeneratedDesc ? STABLE_DESCRIPTION : prevDesc,
+    homepage: REPO_URL,
+    repository: REPO_URL,
+    suggestedPrompts: [
+      "打开 WE 壁纸面板",
+      "列出我本地安装的 Wallpaper Engine 壁纸",
+      "把当前壁纸同步成风格联动背景"
+    ]
+  };
+  fs.writeFileSync(pluginJsonPath, JSON.stringify(mergedManifest, null, 2) + "\n", "utf8");
+
+  const serverPath = path.resolve(PROJECT_ROOT, "src", "mcp-server.mjs");
+  const mcpConfig = {
+    mcpServers: {
+      we: {
+        command: process.execPath,
+        args: [serverPath]
+      }
+    }
+  };
+  const mcpConfigPath = path.join(targetDir, "mcp_config.json");
+  fs.writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig, null, 2) + "\n", "utf8");
+
+  return {
+    targetDir,
+    pluginJsonPath,
+    mcpConfigPath,
+    logoPath,
+    skillPath,
+    readmePath: fs.existsSync(readmeDest) ? readmeDest : null,
+    appHtmlPath,
+    appHtmlBytes: fs.existsSync(appHtmlPath) ? fs.statSync(appHtmlPath).size : 0,
+    manifest: mergedManifest
+  };
+}
+
+const isMain =
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) {
+  try {
+    const res = installAntigravityPlugin();
+    console.log(`Installed WE Wallpaper Bridge plugin to: ${res.targetDir}`);
+    console.log(`  - ${res.pluginJsonPath}`);
+    console.log(`  - ${res.mcpConfigPath}`);
+    console.log(`  - ${res.logoPath}`);
+    console.log(`  - ${res.skillPath}`);
+    console.log(`  - panel HTML: ${res.appHtmlPath} (${res.appHtmlBytes} bytes)`);
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
+}

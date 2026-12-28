@@ -169,6 +169,17 @@ function collectRoots(installDir, steamLibraries, options = {}) {
   if (platform === "darwin" && !options.skipDefaultMacPaths) {
     addRoot("open_we", path.join(homeDir, "Documents", "Open Wallpaper Engine"));
     addRoot(
+      "open_we",
+      path.join(
+        homeDir,
+        "Library",
+        "Containers",
+        "io.github.hguandl.open-wallpaper-engine",
+        "Data",
+        "Documents"
+      )
+    );
+    addRoot(
       "wallpaper_machine",
       path.join(homeDir, "Library", "Application Support", "WallpaperMachine", "Library")
     );
@@ -177,6 +188,33 @@ function collectRoots(installDir, steamLibraries, options = {}) {
     addRoot("imported", resolveImportedWallpapersDir(options));
   }
   return roots;
+}
+
+export function detectMacLiveEngines(options = {}) {
+  const homeDir = options.homeDir || os.homedir();
+  const appsDirs = Array.isArray(options.appsDirs) && options.appsDirs.length
+    ? options.appsDirs
+    : ["/Applications", path.join(homeDir, "Applications")];
+  const specs = [
+    { id: "wallpaper_machine", name: "WallpaperMachine", bundle: "WallpaperMachine.app" },
+    { id: "open_we", name: "Open Wallpaper Engine", bundle: "Open Wallpaper Engine.app" }
+  ];
+  return specs.map((spec) => {
+    let appPath = null;
+    for (const dir of appsDirs) {
+      const candidate = path.join(dir, spec.bundle);
+      if (fs.existsSync(candidate)) {
+        appPath = path.resolve(candidate);
+        break;
+      }
+    }
+    return {
+      id: spec.id,
+      name: spec.name,
+      appPath,
+      installed: Boolean(appPath)
+    };
+  });
 }
 
 function detectExecutable(installDir, options = {}) {
@@ -250,6 +288,10 @@ export function locateWallpaperEngine(options = {}) {
     executablePath: detectExecutable(installDir, {
       checkRunningProcess: Boolean(options.checkRunningProcess)
     }),
+    macLiveEngines:
+      platform === "darwin"
+        ? detectMacLiveEngines({ homeDir, appsDirs: options.macAppsDirs })
+        : [],
     roots: collectRoots(installDir, steamLibraries, {
       platform,
       homeDir,

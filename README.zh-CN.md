@@ -57,7 +57,8 @@ flowchart LR
 
 - Node.js `>= 22.0.0`
 - **Windows**：已本地安装 Wallpaper Engine（通过注册表和 `libraryfolders.vdf` 自动识别，也可设 `WE_INSTALL_DIR`）；取色和 JPEG 编码调用 `System.Drawing`。
-- **macOS**：直接调用系统自带的 `sips` 完成取色和 JPEG 缩放编码（支持 Apple Silicon 和 Intel，无额外依赖）；自动扫描 `~/Library/Application Support/Steam`、`~/Documents/Open Wallpaper Engine` 和 `~/Library/Application Support/WallpaperMachine/Library`。如果是从 Windows 拷贝过来的 `431960` 壁纸目录，把 `WE_WALLPAPERS_DIR` 指向它即可。
+- **macOS**：直接调用系统自带的 `sips` 完成取色和 JPEG 缩放编码（支持 Apple Silicon 和 Intel，无额外依赖）；自动扫描 `~/Library/Application Support/Steam`、`~/Documents/Open Wallpaper Engine`（含沙盒容器目录）和 `~/Library/Application Support/WallpaperMachine/Library`。如果是从 Windows 拷贝过来的 `431960` 壁纸目录，把 `WE_WALLPAPERS_DIR` 指向它即可。
+  - **macOS 一键部署**：运行 `npm run setup:macos`（或 `bash scripts/setup-macos.sh`）即可自动安装 `WallpaperMachine`（优先 Homebrew，否则下载最新 Release DMG）、装好 Antigravity 与 Codex 插件、编译原生 Swift 毛玻璃悬浮条与鼠标穿透透明壁纸叠加层（`scripts/macos/WEWallpaperBridgeHelper.swift`）、注册 `LaunchAgent` 并执行 `probe`。可选 `--engine open-we`、`--steamcmd`、`--no-floater` 或 `--dry-run`。
 
 ### 接入 Antigravity
 

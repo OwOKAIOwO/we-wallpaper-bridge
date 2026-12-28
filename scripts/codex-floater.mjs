@@ -3,12 +3,49 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createControlPanelServer } from "../src/control-panel.mjs";
-import { resolveCodexOverlayConfigPath, resolveCodexOverlayScriptPath } from "../src/codex-overlay.mjs";
+import {
+  resolveCodexOverlayConfigPath,
+  resolveCodexOverlayScriptPath,
+  resolveMacHelperBinaryPath,
+  resolveMacHelperSourcePath
+} from "../src/codex-overlay.mjs";
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 export function resolveFloaterScriptPath() {
   return path.join(PROJECT_ROOT, "scripts", "windows-floater.ps1");
+}
+
+export function ensureMacHelperBuilt(options = {}) {
+  const srcPath = options.srcPath || resolveMacHelperSourcePath();
+  const binPath = options.binPath || resolveMacHelperBinaryPath(options.binDir);
+  if (!fs.existsSync(srcPath)) {
+    return { ok: false, binPath, built: false, error: `Missing macOS helper source: ${srcPath}` };
+  }
+  try {
+    if (
+      fs.existsSync(binPath) &&
+      fs.statSync(binPath).mtimeMs >= fs.statSync(srcPath).mtimeMs
+    ) {
+      return { ok: true, binPath, built: false, error: null };
+    }
+    fs.mkdirSync(path.dirname(binPath), { recursive: true });
+    const runner =
+      options.execRunner || ((cmd, args, opts) => execFileSync(cmd, args, opts));
+    runner(
+      "swiftc",
+      ["-O", "-framework", "Cocoa", "-framework", "QuartzCore", srcPath, "-o", binPath],
+      { stdio: ["ignore", "pipe", "pipe"], timeout: 120000 }
+    );
+    return { ok: true, binPath, built: true, error: null };
+  } catch (err) {
+    return {
+      ok: false,
+      binPath,
+      built: false,
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
 }
 
 export function parseFloaterArgs(argv) {
@@ -130,6 +167,37 @@ async function runFloater(argv) {
   }
 
   if (process.platform === "darwin") {
+    const built = ensureMacHelperBuilt();
+    if (built.ok) {
+      const macArgs = [
+        "--panel-url",
+        panelUrl,
+        "--api-base",
+        apiBase,
+        "--state-file",
+        posFile,
+        "--config-file",
+        resolveCodexOverlayConfigPath()
+      ];
+      if (opts.watchCodex) macArgs.push("--watch-codex");
+      if (opts.launchCodex) macArgs.push("--launch-codex");
+
+      const helper = spawn(built.binPath, macArgs, { stdio: "ignore" });
+      const shutdown = () => {
+        try { server.close(); } catch { /* ignore */ }
+        process.exit(0);
+      };
+      helper.on("exit", shutdown);
+      helper.on("error", shutdown);
+      process.on("SIGINT", () => { try { helper.kill(); } catch { /* ignore */ } shutdown(); });
+      process.on("SIGTERM", () => { try { helper.kill(); } catch { /* ignore */ } shutdown(); });
+      return;
+    }
+
+    console.warn(
+      `[we-wallpaper-bridge] Native macOS helper unavailable (${built.error}). ` +
+        `Run "xcode-select --install" to enable the Liquid Glass floater & live app overlay. Falling back to browser panel.`
+    );
     if (opts.launchCodex) {
       spawn("open", ["-a", "Codex"], { detached: true, stdio: "ignore" }).unref();
     }

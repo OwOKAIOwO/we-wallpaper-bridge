@@ -16,6 +16,7 @@
     "codex:launch": "node scripts/codex-floater.mjs --watch-codex --launch-codex",
     "install:floater": "node scripts/install-codex-floater.mjs",
     "uninstall:floater": "node scripts/install-codex-floater.mjs --uninstall",
+    "setup:macos": "node scripts/setup-macos.mjs",
     "probe": "node scripts/probe-we.mjs",
     "panel": "node src/control-panel.mjs",
     "sync:companion": "node scripts/sync-companion.mjs --mode style_companion",

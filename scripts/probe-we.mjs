@@ -79,6 +79,12 @@ console.log(`installDir     : ${env.installDir || "NOT FOUND"}`);
 console.log(`configPath     : ${env.configPath || "NOT FOUND"}`);
 console.log(`activeUserKey  : ${current.userKey || "NOT FOUND"}`);
 console.log(`executablePath : ${env.executablePath || "NOT FOUND"}`);
+if (env.macLiveEngines?.length) {
+  console.log("macLiveEngines :");
+  for (const eng of env.macLiveEngines) {
+    console.log(`  - ${eng.name}: ${eng.installed ? `installed (${eng.appPath})` : "not installed"}`);
+  }
+}
 console.log("roots          :");
 for (const r of env.roots) console.log(`  - [${r.source}] ${r.dir}`);
 

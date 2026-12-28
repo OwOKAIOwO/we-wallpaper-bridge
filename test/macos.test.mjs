@@ -15,7 +15,9 @@ import {
   samplePreviewColors
 } from "../src/style-extractor.mjs";
 import { switchLocalWallpaper } from "../src/we-catalog.mjs";
-import { findSteamPath, locateWallpaperEngine } from "../src/we-locator.mjs";
+import { findSteamPath, locateWallpaperEngine, detectMacLiveEngines } from "../src/we-locator.mjs";
+import { listRunningOverlayApps, parseMacRunningAppsOutput } from "../src/codex-overlay.mjs";
+import { buildMacSetupPlan, parseSetupMacArgs } from "../scripts/setup-macos.mjs";
 import { encodeRgbaToPng } from "../src/tex-extractor.mjs";
 
 function makeTinyJpegBuffer() {
@@ -306,4 +308,86 @@ test("real macOS sips color sampling and JPEG encoding (darwin only)", (t) => {
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("detectMacLiveEngines discovers WallpaperMachine and Open Wallpaper Engine bundles", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agy-mac-eng-"));
+  const sysApps = path.join(tmp, "Applications");
+  const userApps = path.join(tmp, "UserApps");
+  fs.mkdirSync(path.join(sysApps, "WallpaperMachine.app"), { recursive: true });
+  fs.mkdirSync(path.join(userApps, "Open Wallpaper Engine.app"), { recursive: true });
+  try {
+    const engines = detectMacLiveEngines({ appsDirs: [sysApps, userApps] });
+    const wm = engines.find((e) => e.id === "wallpaper_machine");
+    const owe = engines.find((e) => e.id === "open_we");
+    assert.equal(wm.installed, true);
+    assert.equal(owe.installed, true);
+    assert.ok(wm.appPath.endsWith("WallpaperMachine.app"));
+    assert.ok(owe.appPath.endsWith("Open Wallpaper Engine.app"));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("parseMacRunningAppsOutput and listRunningOverlayApps (darwin) parse, filter, and deduplicate", () => {
+  const sample = [
+    "101\tFinder\tDesktop",
+    "202\tCodex\tCodex Desktop",
+    "203\tcodex\tDuplicate",
+    "303\tGemini\tGemini Chat",
+    "404\tWEWallpaperBridgeHelper\tWE Wallpaper Bridge",
+    "505\tCursor\tapp.ts — Cursor",
+    "606\tDock\tDock"
+  ].join("\n");
+  const parsed = parseMacRunningAppsOutput(sample);
+  assert.deepEqual(
+    parsed.map((x) => x.processName),
+    ["Codex", "Cursor", "Gemini"]
+  );
+  assert.equal(parsed[0].title, "Codex Desktop");
+
+  let calledCmd = null;
+  const listed = listRunningOverlayApps({
+    platform: "darwin",
+    execRunner: (cmd, args) => {
+      calledCmd = { cmd, args };
+      return sample;
+    }
+  });
+  assert.equal(calledCmd.cmd, "osascript");
+  assert.equal(listed.length, 3);
+  assert.equal(listed[2].processName, "Gemini");
+});
+
+test("parseSetupMacArgs and buildMacSetupPlan support engine flags, steamcmd, and dry-run plans", () => {
+  const defaults = parseSetupMacArgs([]);
+  assert.equal(defaults.engine, "wallpapermachine");
+  assert.equal(defaults.steamcmd, false);
+  assert.equal(defaults.noFloater, false);
+
+  const custom = parseSetupMacArgs(["--engine", "open-we", "--steamcmd", "--no-floater", "--dry-run"]);
+  assert.equal(custom.engine, "open-we");
+  assert.equal(custom.steamcmd, true);
+  assert.equal(custom.noFloater, true);
+  assert.equal(custom.dryRun, true);
+  assert.throws(() => parseSetupMacArgs(["--engine", "invalid"]));
+
+  const wmPlan = buildMacSetupPlan({
+    engine: "wallpapermachine",
+    hasBrew: true,
+    hasSwiftc: true,
+    steamcmd: true,
+    engines: []
+  });
+  assert.ok(wmPlan.steps.some((s) => s.id === "install_engine" && s.command.includes("wallpapermachine")));
+  assert.ok(wmPlan.steps.some((s) => s.id === "steamcmd" && s.note.includes("431960")));
+  assert.ok(wmPlan.steps.some((s) => s.id === "install_floater"));
+
+  const skipPlan = buildMacSetupPlan({
+    engine: "open-we",
+    noFloater: true,
+    engines: [{ id: "open_we", installed: true }]
+  });
+  assert.equal(skipPlan.steps.find((s) => s.id === "install_engine").skipped, true);
+  assert.equal(skipPlan.steps.some((s) => s.id === "install_floater"), false);
 });
