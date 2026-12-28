@@ -105,7 +105,17 @@ test("buildThemeSeeds enforces WCAG AA contrast ratios and translucent frosted e
   }
   const transparent = buildThemeSeeds(["#163a64"], "dark", { cardOpacity: 0 });
   assert.ok(transparent.card.endsWith("00"), `expected fully transparent card, got ${transparent.card}`);
+  assert.ok(transparent.cardStrong.endsWith("00"), `expected fully transparent cardStrong, got ${transparent.cardStrong}`);
   assert.ok(transparent.cardBorder.endsWith("00"), `expected fully transparent cardBorder, got ${transparent.cardBorder}`);
+
+  const glass = buildThemeSeeds(["#163a64"], "dark", { cardOpacity: 0.08, sidebarOpacity: 0.22 });
+  const cardStrongAlpha = parseInt(glass.cardStrong.slice(-2), 16);
+  const sidebarStrongAlpha = parseInt(glass.sidebarStrong.slice(-2), 16);
+  const cardBorderAlpha = parseInt(glass.cardBorder.slice(-2), 16);
+  assert.ok(cardStrongAlpha <= 0x30, `expected glass-first cardStrong <= 0x30, got ${glass.cardStrong}`);
+  assert.ok(sidebarStrongAlpha <= 0x55, `expected glass-first sidebarStrong <= 0x55, got ${glass.sidebarStrong}`);
+  assert.ok(cardBorderAlpha >= 0x2e, `expected luminous glass cardBorder rim, got ${glass.cardBorder}`);
+  assert.ok(contrastRatio(glass.foreground, glass.card) >= 4.5);
 });
 
 test("extractStyleProfile infers dark nocturnal mood, audio rhythm, and prompt", () => {

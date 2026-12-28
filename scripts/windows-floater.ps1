@@ -217,8 +217,8 @@ public class WeLiquidPillForm : Form {
         using (GraphicsPath body = RoundedRect(px, py, pw, ph, pr)) {
           using (LinearGradientBrush grad = new LinearGradientBrush(
             new RectangleF(px, py, pw, ph),
-            Color.FromArgb(hovered ? 236 : 214, 22, 34, 66),
-            Color.FromArgb(hovered ? 232 : 206, 36, 54, 102),
+            Color.FromArgb(hovered ? 156 : 116, 22, 34, 66),
+            Color.FromArgb(hovered ? 134 : 94, 36, 54, 102),
             24f
           )) {
             g.FillPath(grad, body);
@@ -228,18 +228,18 @@ public class WeLiquidPillForm : Form {
           g.SetClip(body);
           using (LinearGradientBrush sheen = new LinearGradientBrush(
             new RectangleF(px, py, pw, ph * 0.58f),
-            Color.FromArgb(hovered ? 96 : 78, 255, 255, 255),
-            Color.FromArgb(4, 255, 255, 255),
+            Color.FromArgb(hovered ? 142 : 118, 255, 255, 255),
+            Color.FromArgb(6, 255, 255, 255),
             90f
           )) {
             g.FillRectangle(sheen, px, py, pw, ph * 0.54f);
           }
-          using (Pen caustic = new Pen(Color.FromArgb(60, 175, 218, 255), 1.1f * s)) {
+          using (Pen caustic = new Pen(Color.FromArgb(96, 175, 218, 255), 1.1f * s)) {
             g.DrawArc(caustic, px + 8f * s, py + ph - 11f * s, pw - 16f * s, 9f * s, 0, 180);
           }
           g.Clip = saved;
 
-          using (Pen rim = new Pen(Color.FromArgb(hovered ? 230 : 186, 192, 224, 255), 1.15f * s)) {
+          using (Pen rim = new Pen(Color.FromArgb(hovered ? 248 : 226, 206, 232, 255), 1.15f * s)) {
             g.DrawPath(rim, body);
           }
         }
@@ -268,13 +268,16 @@ public class WeLiquidPillForm : Form {
         }
 
         using (Font font = new Font("Segoe UI", 9.2f, FontStyle.Bold, GraphicsUnit.Point))
-        using (SolidBrush tb = new SolidBrush(Color.FromArgb(255, 242, 246, 255)))
+        using (SolidBrush ts = new SolidBrush(Color.FromArgb(140, 6, 10, 24)))
+        using (SolidBrush tb = new SolidBrush(Color.FromArgb(255, 246, 250, 255)))
         using (StringFormat sf = new StringFormat()) {
           sf.LineAlignment = StringAlignment.Center;
           sf.Alignment = StringAlignment.Near;
           sf.Trimming = StringTrimming.EllipsisCharacter;
           sf.FormatFlags = StringFormatFlags.NoWrap;
           RectangleF tr = new RectangleF(orbX + orbSize + 7f * s, py - 0.5f * s, pw - (orbSize + 24f * s), ph);
+          RectangleF tsr = new RectangleF(tr.X, tr.Y + 1f * s, tr.Width, tr.Height);
+          g.DrawString(pillText, font, ts, tsr, sf);
           g.DrawString(pillText, font, tb, tr, sf);
         }
       }

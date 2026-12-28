@@ -84,7 +84,7 @@ test("control panel serves local UI, updates settings, refreshes theme, and bloc
     assert.equal(stateRes.status, 200);
     const state = await stateRes.json();
     assert.equal(state.mode, "style_companion");
-    assert.equal(state.visual.cardOpacity, 0.12);
+    assert.equal(state.visual.cardOpacity, 0.08);
     assert.equal(state.visual.language, "auto");
     assert.ok(typeof state.systemLocale === "string");
     assert.equal(state.wallpapers.length, 1);

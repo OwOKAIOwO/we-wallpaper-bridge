@@ -28,13 +28,13 @@ const css = `
   --fg: var(--color-text-primary, #eaf0ff);
   --fg-muted: var(--color-text-secondary, #9db0d4);
   --border: var(--color-border-primary, rgba(190, 214, 255, 0.22));
-  --glass-bg: linear-gradient(155deg, rgba(30, 44, 78, 0.56) 0%, rgba(16, 24, 46, 0.44) 100%);
-  --glass-pop-bg: linear-gradient(160deg, rgba(28, 40, 72, 0.78) 0%, rgba(14, 20, 40, 0.72) 100%);
-  --glass-border: rgba(205, 224, 255, 0.24);
-  --glass-specular: rgba(255, 255, 255, 0.26);
+  --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.10) 0%, rgba(16, 26, 52, 0.18) 100%);
+  --glass-pop-bg: linear-gradient(160deg, rgba(24, 36, 68, 0.44) 0%, rgba(12, 18, 36, 0.34) 100%);
+  --glass-border: rgba(220, 236, 255, 0.32);
+  --glass-specular: rgba(255, 255, 255, 0.42);
   --glass-inner: rgba(145, 190, 255, 0.08);
-  --glass-shadow: 0 10px 30px rgba(3, 7, 20, 0.34), inset 0 1px 0 var(--glass-specular), inset 0 -1px 0 rgba(160, 198, 255, 0.1);
-  --glass-pop-shadow: 0 22px 54px rgba(2, 6, 18, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(160, 198, 255, 0.14);
+  --glass-shadow: 0 10px 30px rgba(3, 7, 20, 0.28), inset 0 1px 0 var(--glass-specular), inset 0 -1px 0 rgba(175, 215, 255, 0.22);
+  --glass-pop-shadow: 0 22px 54px rgba(2, 6, 18, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(175, 215, 255, 0.22);
   --accent: var(--color-text-info, #6ea2ff);
   --ok-fg: var(--color-text-success, #4ade80);
   --warn-fg: var(--color-text-warning, #fbbf24);
@@ -43,8 +43,8 @@ const css = `
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.62) 0%, rgba(235, 242, 255, 0.48) 100%);
-  --glass-pop-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.84) 0%, rgba(238, 244, 255, 0.78) 100%);
+  --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.32) 0%, rgba(235, 244, 255, 0.16) 100%);
+  --glass-pop-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.58) 0%, rgba(240, 246, 255, 0.44) 100%);
   --glass-border: rgba(255, 255, 255, 0.65);
   --glass-specular: rgba(255, 255, 255, 0.9);
   --glass-inner: rgba(255, 255, 255, 0.25);
@@ -79,8 +79,8 @@ html, body {
   border-radius: 14px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
-  backdrop-filter: blur(20px) saturate(180%) brightness(1.04);
-  -webkit-backdrop-filter: blur(20px) saturate(180%) brightness(1.04);
+  backdrop-filter: blur(24px) saturate(200%) brightness(1.06);
+  -webkit-backdrop-filter: blur(24px) saturate(200%) brightness(1.06);
   box-shadow: var(--glass-shadow);
 }
 .brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -90,14 +90,14 @@ html, body {
 button {
   font: inherit;
   color: var(--fg);
-  background: rgba(28, 40, 72, 0.56);
+  background: rgba(255, 255, 255, 0.08);
   border: 1px solid var(--glass-border);
   border-radius: 9px;
   padding: 6px 10px;
   cursor: pointer;
-  backdrop-filter: blur(12px) saturate(160%);
-  -webkit-backdrop-filter: blur(12px) saturate(160%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px) saturate(180%);
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 button:hover:not(:disabled) { filter: brightness(1.1); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }

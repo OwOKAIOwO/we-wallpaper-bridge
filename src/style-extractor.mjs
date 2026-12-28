@@ -447,17 +447,19 @@ export function buildThemeSeeds(palette, mode = "dark", options = {}) {
   const cardOpacity =
     typeof options?.cardOpacity === "number" && Number.isFinite(options.cardOpacity)
       ? Math.max(0, Math.min(1, options.cardOpacity))
-      : 0.12;
+      : 0.08;
   const sidebarOpacity =
     typeof options?.sidebarOpacity === "number" && Number.isFinite(options.sidebarOpacity)
       ? Math.max(0, Math.min(1, options.sidebarOpacity))
-      : 0.68;
+      : 0.22;
   const cardBorderAlpha =
-    cardOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.24, 0.05 + cardOpacity * 0.24));
-  const cardBorderStrongAlpha = alphaToHex(Math.min(0.38, 0.12 + cardOpacity * 0.3));
-  const cardStrongAlpha = alphaToHex(Math.min(0.48, Math.max(0.22, cardOpacity + 0.16)));
+    cardOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.34, 0.18 + cardOpacity * 0.22));
+  const cardBorderStrongAlpha =
+    cardOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.46, 0.24 + cardOpacity * 0.28));
+  const cardStrongAlpha =
+    cardOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.28, cardOpacity + 0.06));
   const sidebarStrongAlpha =
-    sidebarOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.92, sidebarOpacity + 0.1));
+    sidebarOpacity <= 0.01 ? "00" : alphaToHex(Math.min(0.42, sidebarOpacity + 0.06));
 
   if (mode === "light") {
     const background = hslToHex(baseHue, Math.min(0.22, sat * 0.3), 0.96);
@@ -493,7 +495,7 @@ export function buildThemeSeeds(palette, mode = "dark", options = {}) {
   }
 
   const background = hslToHex(baseHue, Math.min(0.56, Math.max(0.32, sat * 0.82)), 0.105);
-  const sidebarBase = hslToHex(baseHue, Math.min(0.54, Math.max(0.3, sat * 0.8)), 0.19);
+  const sidebarBase = hslToHex(baseHue, Math.min(0.54, Math.max(0.3, sat * 0.8)), 0.21);
   const cardBase = hslToHex(baseHue, Math.min(0.5, Math.max(0.26, sat * 0.75)), 0.14);
   const foreground = ensureContrast(hslToHex(baseHue, 0.18, 0.92), cardBase, 10.0);
   const primaryCandidate = hslToHex(baseHue, Math.max(0.55, sat), 0.64);
@@ -504,8 +506,8 @@ export function buildThemeSeeds(palette, mode = "dark", options = {}) {
       : ensureContrast("#f8fafc", primary, 4.5);
   const codeForeground = ensureContrast(hslToHex(accentHue, 0.78, 0.74), cardBase, 4.5);
   const link = ensureContrast(hslToHex((baseHue + 12) % 360, 0.85, 0.72), cardBase, 4.5);
-  const borderRgb = hslToHex(baseHue, 0.36, 0.82);
-  const cardBorderRgb = hslToHex(baseHue, 0.38, 0.88);
+  const borderRgb = hslToHex(baseHue, 0.36, 0.94);
+  const cardBorderRgb = hslToHex(baseHue, 0.38, 0.94);
 
   return {
     background,

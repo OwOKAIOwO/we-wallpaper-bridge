@@ -23,7 +23,8 @@ export const PRESET_OVERLAY_APPS = [
   { processName: "Cursor", titleContains: "", label: "Cursor" },
   { processName: "Code", titleContains: "", label: "VS Code" },
   { processName: "Windsurf", titleContains: "", label: "Windsurf" },
-  { processName: "WindowsTerminal", titleContains: "", label: "Windows Terminal" }
+  { processName: "WindowsTerminal", titleContains: "", label: "Windows Terminal" },
+  { processName: "Antigravity", titleContains: "", label: "Antigravity (含侧边栏/看板)" }
 ];
 
 const EXCLUDED_SYSTEM_PROCESSES = new Set([

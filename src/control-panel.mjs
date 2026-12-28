@@ -31,12 +31,12 @@ const HTML_UI = `<!doctype html>
     --bg: #0b1120;
     --surface: #131c31;
     --surface-alt: #1b2742;
-    --line: rgba(205, 224, 255, 0.24);
-    --glass-bg: linear-gradient(155deg, rgba(30, 44, 78, 0.56) 0%, rgba(15, 23, 44, 0.44) 100%);
-    --glass-pop-bg: linear-gradient(160deg, rgba(28, 42, 74, 0.78) 0%, rgba(12, 18, 36, 0.72) 100%);
-    --glass-specular: rgba(255, 255, 255, 0.26);
-    --glass-shadow: 0 12px 32px rgba(2, 6, 18, 0.36), inset 0 1px 0 var(--glass-specular), inset 0 -1px 0 rgba(160, 198, 255, 0.1);
-    --glass-pop-shadow: 0 24px 56px rgba(2, 6, 18, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(160, 198, 255, 0.14);
+    --line: rgba(215, 232, 255, 0.30);
+    --glass-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.10) 0%, rgba(16, 26, 52, 0.18) 100%);
+    --glass-pop-bg: linear-gradient(160deg, rgba(24, 36, 68, 0.44) 0%, rgba(12, 18, 36, 0.34) 100%);
+    --glass-specular: rgba(255, 255, 255, 0.42);
+    --glass-shadow: 0 12px 32px rgba(2, 6, 18, 0.28), inset 0 1px 0 var(--glass-specular), inset 0 -1px 0 rgba(175, 215, 255, 0.22);
+    --glass-pop-shadow: 0 24px 56px rgba(2, 6, 18, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(175, 215, 255, 0.22);
     --fg: #eaf0ff;
     --muted: #9db0d4;
     --accent: #6ea2ff;
@@ -60,8 +60,8 @@ const HTML_UI = `<!doctype html>
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
     padding: 11px 14px; border-radius: 14px; background: var(--glass-bg);
     border: 1px solid var(--line);
-    backdrop-filter: blur(22px) saturate(185%) brightness(1.04);
-    -webkit-backdrop-filter: blur(22px) saturate(185%) brightness(1.04);
+    backdrop-filter: blur(24px) saturate(200%) brightness(1.06);
+    -webkit-backdrop-filter: blur(24px) saturate(200%) brightness(1.06);
     box-shadow: var(--glass-shadow);
   }
   .brand { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -69,11 +69,11 @@ const HTML_UI = `<!doctype html>
   .brand .sub { font-size: 11px; color: var(--muted); }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   button {
-    font: inherit; color: var(--fg); background: rgba(28, 40, 72, 0.56); border: 1px solid var(--line);
+    font: inherit; color: var(--fg); background: rgba(255, 255, 255, 0.08); border: 1px solid var(--line);
     border-radius: 9px; padding: 6px 10px; cursor: pointer;
-    backdrop-filter: blur(12px) saturate(165%);
-    -webkit-backdrop-filter: blur(12px) saturate(165%);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(14px) saturate(180%);
+    -webkit-backdrop-filter: blur(14px) saturate(180%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
   }
   button:hover:not(:disabled) { filter: brightness(1.1); }
   button:disabled { opacity: 0.52; cursor: not-allowed; }
@@ -1180,12 +1180,12 @@ function renderCodexPreview(data) {
   const cx = data.codex;
   const th = cx.codexThemePayload.theme;
   if (data.wallpaperThumbDataUri) $("codexBgImg").src = data.wallpaperThumbDataUri;
-  const alpha = th.opaqueWindows ? 1 : 0.72;
+  const alpha = th.opaqueWindows ? 1 : 0.42;
   const win = $("codexWin");
   win.style.background = withAlpha(th.surface, alpha);
   win.style.color = th.ink;
   win.style.borderColor = withAlpha(th.ink, Math.min(0.42, 0.08 + (th.contrast / 100) * 0.28));
-  $("codexSb").style.background = withAlpha(th.surface, th.opaqueWindows ? 0.96 : 0.56);
+  $("codexSb").style.background = withAlpha(th.surface, th.opaqueWindows ? 0.96 : 0.32);
   $("codexSbActive").style.background = withAlpha(th.accent, 0.24);
   $("codexSbActive").style.color = th.ink;
   $("codexSkillBadge").style.background = withAlpha(th.semanticColors.skill, 0.22);
